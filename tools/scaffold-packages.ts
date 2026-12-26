@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /**
  * tools/scaffold-packages.ts
  * 生成/刷新 monorepo 各工作区包骨架（package.json、tsconfig、最小可构建入口）。

@@ -1,7 +1,6 @@
-#!/usr/bin/env bun
 /**
  * scripts/perf-budget.ts —— 产物体积预算门禁。
- * 读取 budgets.json，校验 apps/*/dist 产物体积；回归超阈值退出非零。
+ * 读取 budgets.json，校验 apps/<name>/dist 产物体积；回归超阈值退出非零。
  */
 import { readdirSync, statSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

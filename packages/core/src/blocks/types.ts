@@ -57,6 +57,10 @@ export interface TargetApi {
   setVar(id: string, value: Value): void;
   getList(id: string): readonly Value[] | undefined;
   setList(id: string, items: Value[]): void;
+  /** 所属节点 id（本体与其 id 相同；克隆与其本体一致） */
+  readonly nodeId?: string;
+  /** 运行时删除自身：克隆被直接移除；本体仅在运行时标记删除（exists=false），loadDoc 后恢复 */
+  deleteSelf?(): void;
 }
 
 /** VM 对积木暴露的公开能力 */
@@ -75,6 +79,28 @@ export interface VMFacade {
   varDefault(id: string): Value;
 }
 
+/** 线程级运行时能力（VM sequencer 注入到 BlockContext.thread；供过程类积木使用） */
+export interface ThreadFacade {
+  /**
+   * 查找过程定义、压入调用帧并执行过程体（生成器：过程体执行完毕，含 return 信号，后恢复调用方）。
+   * 未找到定义时安静跳过。warp=true 的过程内部不逐帧让步（由 VM 在预算耗尽时强制让步）。
+   */
+  callProcedure(
+    proccode: string,
+    params: Record<string, Value>,
+    warp: boolean,
+    preferNodeId: string,
+  ): Generator<void, void, unknown>;
+  /** 当前帧的过程参数（argId → 值） */
+  getParam(argId: string): Value | undefined;
+  /** 当前帧的过程参数（参数名 → 值） */
+  getParamByName(name: string): Value | undefined;
+  /** 最近一次过程返回值（procedures.return 设置） */
+  readonly returnValue: Value | undefined;
+  /** 是否处于 warp（不逐帧让步）过程内 */
+  readonly inWarp: boolean;
+}
+
 /** 积木执行上下文 */
 export interface BlockContext {
   readonly vm: VMFacade;
@@ -83,6 +109,18 @@ export interface BlockContext {
   readonly args: Readonly<Record<string, Value>>;
   readonly block: Block;
   readonly script: Script;
+  /**
+   * C 型积木子栈执行（sequencer 注入）。run 生成器里 `yield* ctx.runBranch(0)` 执行子栈；
+   * 「跳出循环」信号（LoopBreakSignal）由循环积木自行捕获。
+   */
+  readonly runBranch: (index: number) => Generator<void, void, unknown>;
+  /**
+   * 重新求值输入槽（循环条件等随迭代变化的输入；sequencer 注入）。
+   * 输入插槽中的异步报告器由 VM 负责等待后回填。
+   */
+  readonly evalInput?: (name: string) => Generator<void, Value, unknown>;
+  /** 线程级能力（过程调用等；sequencer 注入） */
+  readonly thread?: ThreadFacade;
 }
 
 export interface BlockDefinition {

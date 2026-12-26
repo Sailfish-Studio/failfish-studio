@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /**
  * scripts/check-dependency-graph.ts
  * CI 门禁：层级依赖规则校验 + 跨层违规 + 子路径直连 + 循环依赖检测。

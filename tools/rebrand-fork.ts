@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /**
  * tools/rebrand-fork.ts <fork-dir>
  * 将 TurboWarp 分叉仓库迁移为 failfish-Studio 基线：
