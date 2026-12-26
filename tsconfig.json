@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": [
+    "packages/*/src",
+    "apps/*",
+    "plugins/*/src",
+    "scripts",
+    "tools",
+    "vite.shared.ts"
+  ],
+  "exclude": ["**/node_modules", "**/dist", "**/.git"]
+}
