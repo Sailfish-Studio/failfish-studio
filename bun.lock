@@ -26,6 +26,9 @@
         "@failfish-studio/engine": "workspace:*",
         "@failfish-studio/lib-2d-essentials": "workspace:*",
         "@failfish-studio/lib-math": "workspace:*",
+        "@failfish-studio/module-3d": "workspace:*",
+        "@failfish-studio/module-animation": "workspace:*",
+        "@failfish-studio/module-shaders": "workspace:*",
         "@failfish-studio/packager": "workspace:*",
         "@failfish-studio/plugin-api": "workspace:*",
         "@failfish-studio/ui": "workspace:*",
@@ -38,24 +41,14 @@
       "name": "@failfish-studio/app-export-host",
       "version": "0.1.0",
       "dependencies": {
-        "@failfish-studio/core": "workspace:*",
-        "@failfish-studio/engine": "workspace:*",
         "@failfish-studio/packager": "workspace:*",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
       },
     },
     "apps/player": {
       "name": "@failfish-studio/app-player",
       "version": "0.1.0",
       "dependencies": {
-        "@failfish-studio/core": "workspace:*",
-        "@failfish-studio/engine": "workspace:*",
-        "@failfish-studio/lib-2d-essentials": "workspace:*",
-        "@failfish-studio/lib-math": "workspace:*",
         "@failfish-studio/packager": "workspace:*",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
       },
     },
     "packages/core": {
@@ -122,6 +115,12 @@
       "version": "0.1.0",
       "dependencies": {
         "@failfish-studio/core": "workspace:*",
+        "@failfish-studio/engine": "workspace:*",
+        "@failfish-studio/lib-2d-essentials": "workspace:*",
+        "@failfish-studio/lib-math": "workspace:*",
+        "@failfish-studio/module-3d": "workspace:*",
+        "@failfish-studio/module-animation": "workspace:*",
+        "@failfish-studio/module-shaders": "workspace:*",
       },
     },
     "packages/plugin-api": {

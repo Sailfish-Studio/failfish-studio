@@ -14,8 +14,18 @@ const LAYER_ALLOWS: Record<string, string[]> = {
   editor: ['@failfish-studio/core', '@failfish-studio/engine'],
   ui: ['@failfish-studio/core', '@failfish-studio/editor'],
   library: ['@failfish-studio/core'],
-  module: ['@failfish-studio/core', '@failfish-studio/engine'],
-  packager: ['@failfish-studio/core'],
+  module: ['@failfish-studio/core', '@failfish-studio/engine', '@failfish-studio/ui'],
+  // packager 承载导出运行时引导 runtime-boot（HTML 导出与桌面/移动宿主共用）：
+  // 组装 engine + 内置类库，并按工程声明动态 import 内置可选模块。
+  packager: [
+    '@failfish-studio/core',
+    '@failfish-studio/engine',
+    '@failfish-studio/lib-2d-essentials',
+    '@failfish-studio/lib-math',
+    '@failfish-studio/module-3d',
+    '@failfish-studio/module-shaders',
+    '@failfish-studio/module-animation',
+  ],
   'plugin-api': ['@failfish-studio/core', '@failfish-studio/engine', '@failfish-studio/editor'],
   app: ['@failfish-studio/*'],
   plugin: ['@failfish-studio/plugin-api'],

@@ -324,6 +324,7 @@ export class SceneRuntime {
         overlays: [],
         showGrid: false,
         backgroundImage,
+        doc,
       }),
     );
 
@@ -336,6 +337,7 @@ export class SceneRuntime {
       overlays,
       showGrid: this.showGrid,
       backgroundImage,
+      doc,
     };
   }
 

@@ -3,10 +3,77 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>failfish-studio</title>
+    <title>failfish-studio 导出宿主壳</title>
+    <!--
+      导出宿主壳：验证桌面 / 移动端导出产物（宿主 + 资源包 + 运行时）的最小静态壳。
+      选择 .ffpack 或导出 zip（内含 project.ffpack + runtime.js）→ 内嵌同一运行时（bootRuntimePack）运行。
+      样式直接内联，保持壳为单文件、零依赖。
+    -->
+    <style>
+      :root { color-scheme: dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: #0b0b0e;
+        color: #ddd;
+        font: 15px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      header { padding: 16px 20px 8px; }
+      header h1 { font-size: 18px; margin: 0 0 4px; color: #fff; }
+      header p { margin: 0; color: #888; font-size: 13px; }
+      #picker {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 8px 20px 12px;
+      }
+      #pick-file {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid #3a3a44;
+        border-radius: 8px;
+        background: #17171d;
+        color: #eee;
+        font: inherit;
+        cursor: pointer;
+      }
+      #pick-file:hover { background: #22222a; }
+      #pick-file:focus-visible, #drop:focus-visible { outline: 2px solid #7ab8ff; outline-offset: 2px; }
+      #drop {
+        flex: 1;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px dashed #3a3a44;
+        border-radius: 8px;
+        color: #777;
+        font-size: 13px;
+        padding: 0 12px;
+        cursor: pointer;
+      }
+      #drop.ff-drop-active { border-color: #7ab8ff; color: #9ecbff; }
+      #status { padding: 0 20px 8px; color: #9a9aa5; font-size: 13px; min-height: 20px; }
+      #status.ff-error { color: #ff9f9f; }
+      #stage { flex: 1; position: relative; border-top: 1px solid #1c1c24; min-height: 0; }
+      input[type='file'] { display: none; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header>
+      <h1>failfish-studio 导出宿主壳</h1>
+      <p>验证桌面 / 移动端导出产物：宿主 + 资源包 + 运行时（绝不打包 Electron / Chromium / Node）</p>
+    </header>
+    <div id="picker">
+      <button id="pick-file" type="button">选择 .ffpack / 导出 zip</button>
+      <div id="drop" tabindex="0" role="button" aria-label="拖拽导出 zip 到此处运行">
+        或把整个导出 zip 拖到这里（自动寻找 project.ffpack）
+      </div>
+      <input id="file-input" type="file" accept=".ffpack,.zip,application/zip,application/json" />
+    </div>
+    <div id="status">等待选择导出产物……</div>
+    <div id="stage"></div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -10,6 +10,12 @@
   "types": "./src/index.ts",
   "main": "./src/index.ts",
   "dependencies": {
-    "@failfish-studio/core": "workspace:*"
+    "@failfish-studio/core": "workspace:*",
+    "@failfish-studio/engine": "workspace:*",
+    "@failfish-studio/lib-2d-essentials": "workspace:*",
+    "@failfish-studio/lib-math": "workspace:*",
+    "@failfish-studio/module-3d": "workspace:*",
+    "@failfish-studio/module-shaders": "workspace:*",
+    "@failfish-studio/module-animation": "workspace:*"
   }
 }

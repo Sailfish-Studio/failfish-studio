@@ -1,0 +1,51 @@
+/**
+ * 启动期注册表组装（apps/editor 壳层）。
+ *
+ * Hub 单例来自 src/services/hub.ts（面板/运行时代码共用的唯一 RegistryHub 来源，
+ * 其内部已幂等注册 core-blocks 与 engine）。本文件在其上补齐壳层装配：
+ * 两个内置类库（lib-*）→ 可选模块懒加载入口 → 命令贡献同步。
+ *
+ * core 的 editor 包没有导出 getHub（见 packages/editor/src/index.ts），
+ * app 层统一注册表因此以 services/hub.ts 的单例为准。
+ */
+import type { LoadableModule } from '@failfish-studio/core';
+import { syncCommandContributions } from '@failfish-studio/editor';
+import { registerLibrary as register2dEssentials } from '@failfish-studio/lib-2d-essentials';
+import { registerLibrary as registerMath } from '@failfish-studio/lib-math';
+import { getHub } from '../services/hub';
+
+/**
+ * 懒加载入口映射（静态 import() 保持 Vite 可分析，按需分包）。
+ * module-* 为可选模块：加载失败只影响自身（ModuleRegistry.load 全捕获）。
+ */
+const LAZY_ENTRIES: Readonly<Record<string, () => Promise<LoadableModule>>> = {
+  'module-3d': () => import('@failfish-studio/module-3d'),
+  'module-shaders': () => import('@failfish-studio/module-shaders'),
+  'module-animation': () => import('@failfish-studio/module-animation'),
+};
+
+let booted = false;
+
+/**
+ * 壳层装配（幂等）：类库 + 懒加载入口 + 命令贡献同步。
+ * core-blocks / engine 由 services/hub.getHub() 自注册。
+ */
+export function bootModules(): ReturnType<typeof getHub> {
+  const hub = getHub();
+  if (booted) return hub;
+  booted = true;
+  // 内置类库（lib-*；stub 时期注册 0 个类，不报错）
+  register2dEssentials(hub);
+  registerMath(hub);
+  // 可选模块的懒加载入口
+  hub.modules.setEntryResolver((id) => LAZY_ENTRIES[id]);
+  // 命令贡献 → 命令中心（contribution:changed 事件驱动增删同步）。
+  // 返回的反同步函数在壳层生命周期内用不到（注册表与应用同生共死），有意忽略。
+  void syncCommandContributions(hub);
+  return hub;
+}
+
+/** 启动后的注册表单例；未启动时兜底触发装配。 */
+export function getBootHub(): ReturnType<typeof getHub> {
+  return bootModules();
+}

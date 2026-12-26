@@ -1,0 +1,12 @@
+/*
+ * 独立播放器 dev 外壳样式（黑底、canvas 居中、按钮极简）。
+ * 仅服务 `vite dev`；运行时舞台/按钮/错误横幅样式由 bootRuntimePack 动态注入，
+ * 保证导出产物（单文件 HTML）与宿主壳不依赖任何外部 CSS。
+ */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #000;
+  overflow: hidden;
+}

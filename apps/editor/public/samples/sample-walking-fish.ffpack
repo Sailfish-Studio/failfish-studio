@@ -1,0 +1,220 @@
+{
+  "format": "failfish-pack",
+  "version": 1,
+  "manifest": {
+    "id": "ff_proj_7bcdcd0b30",
+    "name": "示例 · 会走的鱼",
+    "description": "内建示例：点击绿旗 → 重复 10 次「将 x 增加 5」→ 将变量「计数」设为 50（说话气泡预置）。",
+    "kind": "2d",
+    "createdAt": "2026-12-26T07:23:48.018Z",
+    "settings": {
+      "stageWidth": 480,
+      "stageHeight": 360,
+      "fps": 60,
+      "turbo": false,
+      "cloudServerUrl": null,
+      "username": ""
+    },
+    "libraries": [
+      {
+        "id": "lib-2d-essentials",
+        "version": "*",
+        "source": "builtin"
+      },
+      {
+        "id": "lib-math",
+        "version": "*",
+        "source": "builtin"
+      }
+    ],
+    "extensions": [],
+    "plugins": []
+  },
+  "project": {
+    "formatVersion": 1,
+    "id": "ff_proj_7bcdcd0b30",
+    "name": "示例 · 会走的鱼",
+    "description": "内建示例：点击绿旗 → 重复 10 次「将 x 增加 5」→ 将变量「计数」设为 50（说话气泡预置）。",
+    "kind": "2d",
+    "nodes": {
+      "ff_node_scene_2d": {
+        "id": "ff_node_scene_2d",
+        "type": "scene",
+        "name": "主场景",
+        "parentId": null,
+        "sceneType": "2d",
+        "background": {
+          "kind": "color",
+          "color": "#ffffff"
+        },
+        "order": [
+          "ff_node_camera_main",
+          "ff_node_obj_bbce18a1"
+        ],
+        "scripts": [],
+        "visible": true,
+        "locked": false
+      },
+      "ff_node_camera_main": {
+        "id": "ff_node_camera_main",
+        "type": "camera",
+        "name": "主摄像机",
+        "parentId": "ff_node_scene_2d",
+        "cameraType": "camera-2d",
+        "props": {
+          "x": 0,
+          "y": 0,
+          "z": 10,
+          "zoom": 1,
+          "rotation": 0,
+          "fov": 60,
+          "near": 0.1,
+          "far": 1000,
+          "orthographicSize": 360,
+          "projection": "orthographic",
+          "followTarget": null,
+          "followSmoothing": 0.1,
+          "bounds": null
+        },
+        "scripts": [],
+        "visible": true,
+        "locked": false
+      },
+      "ff_node_obj_bbce18a1": {
+        "id": "ff_node_obj_bbce18a1",
+        "type": "object",
+        "name": "对象1",
+        "parentId": "ff_node_scene_2d",
+        "transform": {
+          "x": 0,
+          "y": 0,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "costumes": [
+          {
+            "id": "ff_cost_db997431",
+            "name": "造型1",
+            "shape": {
+              "kind": "rect",
+              "fill": "#ff8c42"
+            },
+            "width": 80,
+            "height": 80
+          }
+        ],
+        "costumeIndex": 0,
+        "zIndex": 0,
+        "draggable": false,
+        "say": {
+          "text": "我一共向右走了 50！",
+          "kind": "say"
+        },
+        "scripts": [
+          {
+            "id": "ff_scpt_12c8c150",
+            "x": 60,
+            "y": 40,
+            "top": "ff_blk_sample_hat",
+            "blocks": {
+              "ff_blk_sample_hat": {
+                "id": "ff_blk_sample_hat",
+                "opcode": "ff.event.start",
+                "inputs": {},
+                "fields": {},
+                "literals": {},
+                "branches": [],
+                "next": "ff_blk_sample_repeat"
+              },
+              "ff_blk_sample_repeat": {
+                "id": "ff_blk_sample_repeat",
+                "opcode": "ff.control.repeat",
+                "inputs": {},
+                "fields": {},
+                "literals": {
+                  "TIMES": 10
+                },
+                "branches": [
+                  "ff_blk_sample_move"
+                ],
+                "next": "ff_blk_sample_setvar"
+              },
+              "ff_blk_sample_move": {
+                "id": "ff_blk_sample_move",
+                "opcode": "ff.object.changex",
+                "inputs": {},
+                "fields": {},
+                "literals": {
+                  "DX": 5
+                },
+                "branches": [],
+                "next": null
+              },
+              "ff_blk_sample_setvar": {
+                "id": "ff_blk_sample_setvar",
+                "opcode": "ff.variable.set",
+                "inputs": {},
+                "fields": {
+                  "VAR": "ff_var_sample_count"
+                },
+                "literals": {
+                  "VALUE": 50
+                },
+                "branches": [],
+                "next": null
+              }
+            }
+          }
+        ],
+        "visible": true,
+        "locked": false
+      }
+    },
+    "rootScenes": [
+      "ff_node_scene_2d"
+    ],
+    "entrySceneId": "ff_node_scene_2d",
+    "activeCameras": {
+      "ff_node_scene_2d": "ff_node_camera_main"
+    },
+    "variables": [
+      {
+        "id": "ff_var_sample_count",
+        "name": "计数",
+        "cloud": false,
+        "value": 0
+      }
+    ],
+    "lists": [],
+    "broadcasts": [],
+    "assets": {},
+    "shaders": {},
+    "materials": {},
+    "animations": {},
+    "libraries": [
+      {
+        "id": "lib-2d-essentials",
+        "version": "*",
+        "source": "builtin"
+      },
+      {
+        "id": "lib-math",
+        "version": "*",
+        "source": "builtin"
+      }
+    ],
+    "extensions": [],
+    "plugins": [],
+    "exportPresets": [],
+    "settings": {
+      "stageWidth": 480,
+      "stageHeight": 360,
+      "fps": 60,
+      "turbo": false,
+      "cloudServerUrl": null,
+      "username": ""
+    }
+  },
+  "assets": []
+}

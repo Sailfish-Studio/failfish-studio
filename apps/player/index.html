@@ -3,10 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>failfish-studio</title>
+    <title>failfish-studio 播放器（dev）</title>
+    <!--
+      dev 模式外壳：构建走 vite lib（IIFE，入口 src/main.ts），本文件仅服务 `vite dev`。
+      无内嵌资源包时显示提示页；可用 ?pack=/path/to/project.ffpack 从本地 dev 服务器加载。
+      舞台运行时样式由 bootRuntimePack 注入（导出产物为单文件 HTML，不依赖外部 CSS）。
+    -->
+    <link rel="stylesheet" href="/src/boot.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

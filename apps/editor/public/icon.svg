@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="failfish Studio">
+  <!-- 鱼 / 积木主题 logo：圆角底 + 积木拼块鱼 -->
+  <defs>
+    <linearGradient id="ff-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f79e8" />
+      <stop offset="1" stop-color="#2b5fd9" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#ff-bg)" />
+  <!-- 积木鱼身体（带积木凸榫） -->
+  <g>
+    <rect x="30" y="42" width="46" height="44" rx="10" fill="#f2b230" />
+    <rect x="58" y="34" width="12" height="10" rx="4" fill="#f2b230" />
+    <rect x="38" y="34" width="12" height="10" rx="4" fill="#e5931a" />
+  </g>
+  <!-- 尾鳍 -->
+  <path d="M76 52l20-14v36L76 74z" fill="#e5931a" />
+  <!-- 鳍 -->
+  <path d="M44 86c6 8 14 10 22 8-4 6-16 8-22-8z" fill="#e5931a" opacity="0.9" />
+  <!-- 眼睛 -->
+  <circle cx="42" cy="56" r="5" fill="#1b2434" />
+  <circle cx="44" cy="54" r="1.6" fill="#ffffff" />
+  <!-- 气泡（积木圆点） -->
+  <circle cx="104" cy="40" r="4" fill="#ffffff" opacity="0.8" />
+  <circle cx="112" cy="54" r="2.5" fill="#ffffff" opacity="0.6" />
+  <!-- 绿旗（运行） -->
+  <path d="M24 30v22" stroke="#ffffff" stroke-width="4" stroke-linecap="round" />
+  <path d="M24 32c8-5 14 4 22 0v14c-8 4-14-5-22 0z" fill="#59c059" />
+</svg>

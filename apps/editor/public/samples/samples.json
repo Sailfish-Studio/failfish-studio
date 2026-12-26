@@ -1,0 +1,8 @@
+[
+  {
+    "file": "sample-walking-fish.ffpack",
+    "name": "示例 · 会走的鱼（.ffpack）",
+    "kind": "2d",
+    "description": "与内建示例相同的工程，以 .ffpack 文件分发：绿旗 → 重复 10 次「x 增加 5」→ 设变量 50。"
+  }
+]

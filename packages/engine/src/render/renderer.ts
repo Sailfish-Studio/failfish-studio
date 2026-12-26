@@ -2,7 +2,7 @@
  * 渲染层公共契约：RenderNode / RenderOverlay / RenderFrame / SceneRenderer。
  * 渲染器只消费本模块描述的帧数据，不接触工程文档与 VM。
  */
-import type { SceneNode, ShapeSpec } from '@failfish-studio/core';
+import type { ProjectDoc, SceneNode, ShapeSpec } from '@failfish-studio/core';
 import type { CameraView2D } from '../camera/camera-2d';
 import type { CameraView3D } from '../camera/camera-3d';
 
@@ -71,6 +71,8 @@ export interface RenderFrame {
   pip: RenderFrame[];
   overlays: RenderOverlay[];
   showGrid: boolean;
+  /** 工程文档引用：3D 渲染器遍历自定义节点（mesh/light 等）用；2D 路径可忽略 */
+  doc?: ProjectDoc;
   /** 场景背景图（运行时经 BitmapCache 解析；未就绪为 null） */
   backgroundImage?: CanvasImageSource | null;
 }
