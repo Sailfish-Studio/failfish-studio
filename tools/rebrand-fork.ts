@@ -32,11 +32,11 @@ if (existsSync(pkgPath)) {
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
   pkg['name'] = `@failfish-studio/${name}`;
   if (typeof pkg['repository'] === 'object' && pkg['repository'] !== null) {
-    (pkg['repository'] as Record<string, string>)['url'] = `https://github.com/failfish-Studio/${name}.git`;
+    (pkg['repository'] as Record<string, string>)['url'] = `https://github.com/Sailfish-Studio/${name}.git`;
   }
   if (pkg['homepage']) pkg['homepage'] = `${PLACEHOLDER_SITE}/${name}`;
   if (pkg['bugs'] && typeof pkg['bugs'] === 'object') {
-    (pkg['bugs'] as Record<string, string>)['url'] = `https://github.com/failfish-Studio/${name}/issues`;
+    (pkg['bugs'] as Record<string, string>)['url'] = `https://github.com/Sailfish-Studio/${name}/issues`;
   }
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 }
@@ -46,7 +46,7 @@ const skipFile = /(^|\/)(LICENSE[^/]*|NOTICE[^/]*|COPYING[^/]*|agpl[^/]*\.txt)$/
 const skipLine = /(copyright|licen[cs]e|thomas weber|gnu lesser)/i;
 // 顺序重要：域名先于品牌名，云变量主机单独保护
 const replacements: Array<[RegExp, string]> = [
-  [/https:\/\/github\.com\/TurboWarp\//g, 'https://github.com/failfish-Studio/'],
+  [/https:\/\/github\.com\/TurboWarp\//g, 'https://github.com/Sailfish-Studio/'],
   [/https:\/\/api\.turbowarp\.org/g, `${PLACEHOLDER_SITE}/offline`],
   [/https:\/\/docs\.turbowarp\.org/g, `${PLACEHOLDER_SITE}/docs`],
   [/https:\/\/turbowarp\.org/g, PLACEHOLDER_SITE],
@@ -98,7 +98,7 @@ const remotes = git('remote').split('\n').filter(Boolean);
 for (const r of remotes) {
   spawnSync('git', ['-C', forkDir, 'remote', 'remove', r]);
 }
-spawnSync('git', ['-C', forkDir, 'remote', 'add', 'origin', `https://github.com/failfish-Studio/${name}.git`]);
+spawnSync('git', ['-C', forkDir, 'remote', 'add', 'origin', `https://github.com/Sailfish-Studio/${name}.git`]);
 spawnSync('git', ['-C', forkDir, 'config', 'user.name', 'failfish-Studio']);
 spawnSync('git', ['-C', forkDir, 'config', 'user.email', 'dev@failfish-studio.invalid']);
 spawnSync('git', ['-C', forkDir, 'add', '-A']);
@@ -112,5 +112,5 @@ spawnSync('git', [
 ]);
 
 console.log(
-  `${name}: ${changedFiles} 个文件替换（${changedLines} 行），origin → https://github.com/failfish-Studio/${name}.git，分支 ${git('branch', '--show-current')}，提交 ${git('rev-parse', '--short', 'HEAD')}`,
+  `${name}: ${changedFiles} 个文件替换（${changedLines} 行），origin → https://github.com/Sailfish-Studio/${name}.git，分支 ${git('branch', '--show-current')}，提交 ${git('rev-parse', '--short', 'HEAD')}`,
 );
