@@ -11,7 +11,6 @@
  * - 无激活摄像机时回退默认视图：2D 中心 (0,0) zoom 1；3D eye [0,5,10] 朝向原点。
  */
 import {
-  childrenOf,
   isCameraNode,
   isSceneNode,
   type CameraNode,
@@ -22,6 +21,7 @@ import {
 } from '@failfish-studio/core';
 import { Camera2D, type CameraView2D } from './camera-2d';
 import { Camera3D, type CameraView3D } from './camera-3d';
+import { childNodesByParent } from '../render/scene-props';
 
 /** 画中画摄像机视图 */
 export interface PiPCameraView {
@@ -124,10 +124,11 @@ export class CameraManager {
     return cam === null ? DEFAULT_3D_VIEW() : Camera3D.fromProps(cam.props);
   }
 
-  /** 场景后代中的全部摄像机（不进入嵌套场景），排除激活摄像机。 */
+  /** 场景后代中的全部摄像机（按 parentId 层级；不进入嵌套场景），排除激活摄像机。 */
   private collectCameras(doc: ProjectDoc, scene: SceneNode, excludeId: string | null): CameraNode[] {
     const out: CameraNode[] = [];
-    const stack: ProjectNode[] = [...childrenOf(doc, scene.id)];
+    const index = childNodesByParent(doc);
+    const stack: ProjectNode[] = [...(index.get(scene.id) ?? [])];
     const guard = new Set<string>([scene.id]);
     while (stack.length > 0) {
       const node = stack.pop();
@@ -135,7 +136,8 @@ export class CameraManager {
       guard.add(node.id);
       if (isSceneNode(node)) continue; // 嵌套场景内的摄像机属于那个场景
       if (isCameraNode(node) && node.id !== excludeId) out.push(node);
-      stack.push(...childrenOf(doc, node.id));
+      const children = index.get(node.id);
+      if (children !== undefined) stack.push(...children);
     }
     return out;
   }

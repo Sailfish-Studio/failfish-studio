@@ -159,29 +159,33 @@ export function collectSubtree(script: Script, blockId: string): string[] {
 
 export function addNode(doc: ProjectDoc, node: ProjectNode, parentId: string | null, index?: number): void {
   if (doc.nodes[node.id]) throw new Error(`节点 id 已存在: ${node.id}`);
-  if (parentId !== null) {
+  // 解析最终容器：父级若为非容器节点（如 object），提升为其父容器下的兄弟
+  let containerId = parentId;
+  while (containerId !== null) {
+    const container = doc.nodes[containerId];
+    if (!container) throw new Error(`父节点不存在: ${containerId}`);
+    if (isContainerNode(container)) break;
+    containerId = container.parentId;
+  }
+  if (containerId !== null) {
     // 不允许把节点挂到自己的子树下
-    let cursor: string | null = parentId;
+    let cursor: string | null = containerId;
     while (cursor !== null) {
       if (cursor === node.id) throw new Error('不能把节点挂到它自己的子树下');
       cursor = doc.nodes[cursor]?.parentId ?? null;
     }
   }
+  node.parentId = containerId;
   doc.nodes[node.id] = node;
-  if (parentId === null) {
+  if (containerId === null) {
     const at = index === undefined ? doc.rootScenes.length : Math.max(0, Math.min(index, doc.rootScenes.length));
     doc.rootScenes.splice(at, 0, node.id);
     return;
   }
-  const parent = doc.nodes[parentId];
-  if (!parent) throw new Error(`父节点不存在: ${parentId}`);
-  if (isContainerNode(parent)) {
-    const at = index === undefined ? parent.order.length : Math.max(0, Math.min(index, parent.order.length));
-    parent.order.splice(at, 0, node.id);
-  } else {
-    // 非容器节点：提升为祖父容器下的兄弟
-    addNode(doc, node, parent.parentId, index);
-  }
+  const container = doc.nodes[containerId]!;
+  if (!isContainerNode(container)) throw new Error(`容器节点不存在: ${containerId}`);
+  const at = index === undefined ? container.order.length : Math.max(0, Math.min(index, container.order.length));
+  container.order.splice(at, 0, node.id);
 }
 
 export function addObjectNode(

@@ -66,15 +66,14 @@ export function SplitPane({
     [orientation, mins],
   );
 
-  // 拖拽（pointer events）
+  // 拖拽（pointer events）；受控模式下经 onResize 由外部回填
   const onDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (ratio !== undefined) return; // 完全受控时拖拽交给 onResize 外部同步
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
   };
   const onDividerPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (!dragging || ratio !== undefined) return;
+    if (!dragging) return;
     const root = rootRef.current;
     if (!root) return;
     const rect = root.getBoundingClientRect();

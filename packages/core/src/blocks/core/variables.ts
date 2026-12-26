@@ -101,6 +101,15 @@ export const VARIABLE_BLOCKS: BlockClassDefinition = {
         ctx.target.setVar(id, current + toNumber(ctx.args.VALUE ?? 0));
       },
     },
+    {
+      opcode: 'ff.variable.read',
+      shape: 'reporter',
+      spec: '%VAR',
+      inputs: {
+        VAR: { name: 'VAR', type: 'variable' },
+      },
+      evaluate: (ctx) => ctx.target.getVar(ctx.block.fields.VAR ?? '') ?? 0,
+    },
     // ---------- 列表 ----------
     {
       opcode: 'ff.variable.list.add',

@@ -5,8 +5,16 @@
  */
 
 // 设计系统
-export { TOKENS_CSS, installDesignTokens } from './design/tokens';
-export { COMPONENT_CSS, installComponentStyles } from './design/styles';
+import { TOKENS_CSS, installDesignTokens } from './design/tokens';
+import { COMPONENT_CSS, installComponentStyles } from './design/styles';
+
+/** 便捷入口：一次注入 tokens + 组件样式（幂等）。 */
+export function installUiStyles(): void {
+  installDesignTokens();
+  installComponentStyles();
+}
+
+export { TOKENS_CSS, installDesignTokens, COMPONENT_CSS, installComponentStyles };
 export {
   spring,
   getMotionLevel,

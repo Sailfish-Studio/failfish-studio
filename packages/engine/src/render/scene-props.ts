@@ -84,3 +84,21 @@ export function composeWorldTransform(
   }
   return world;
 }
+
+/**
+ * 父节点 id → 直接子节点列表（按 parentId 建索引）。
+ * 层级以 parentId 为准（与 core 的 sceneOf 一致）：容器节点的 order 与 parentId 由 mutations
+ * 保持同步，而 object 直接挂 object 的父子关系只存在于 parentId（addNode 不创建这种结构，
+ * 但模型允许，例如运行时挂接）。调用方自行做环检测。
+ */
+export function childNodesByParent(doc: ProjectDoc): Map<string, ProjectNode[]> {
+  const index = new Map<string, ProjectNode[]>();
+  for (const node of Object.values(doc.nodes)) {
+    const pid = node.parentId;
+    if (pid === null) continue;
+    const list = index.get(pid);
+    if (list !== undefined) list.push(node);
+    else index.set(pid, [node]);
+  }
+  return index;
+}

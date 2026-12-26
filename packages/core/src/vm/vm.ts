@@ -5,7 +5,8 @@
  * - step(frameBudgetMs)：正常模式每线程每帧至多 1 个积木；turbo（或 warp 过程内）跑到预算耗尽
  * - 广播等待 Promise 在相关线程结束后 resolve；克隆持有创建时的变量快照
  */
-import type { BlockClassRegistry, TargetApi, VMFacade } from '../blocks/types';
+import type { TargetApi, VMFacade } from '../blocks/types';
+import type { BlockClassRegistry } from '../blocks/registry';
 import type { ProjectDoc, ProjectNode, Script, Value } from '../project/model';
 import { newId } from '../project/ids';
 import { EventBus } from '../events/event-bus';
@@ -63,7 +64,7 @@ export class VirtualMachine implements VMFacade, SequencerHost, TargetHost {
   readonly breakpoints = new Set<string>();
   readonly metrics: VMMetrics;
 
-  private readonly classRegistry: BlockClassRegistry;
+  readonly classRegistry: BlockClassRegistry;
   private doc: ProjectDoc | null = null;
   private baseTargets = new Map<string, RuntimeTarget>();
   private clones: RuntimeTarget[] = [];

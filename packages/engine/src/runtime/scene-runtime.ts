@@ -12,7 +12,6 @@
  * - stats 为滑动窗口（60 帧）均值，onFrame 每帧回调快照给调试器/性能面板。
  */
 import {
-  childrenOf,
   isObjectNode,
   isSceneNode,
   sceneOf,
@@ -26,7 +25,7 @@ import {
 import { CameraManager, UI_OVERLAY_VIEW, type SceneCameras } from '../camera/camera-manager';
 import { BitmapCache, CanvasRenderer2D } from '../render/renderer-2d';
 import type { RenderFrame, RenderNode, RenderNodeBitmap, RenderOverlay, SceneRenderer } from '../render/renderer';
-import { composeWorldTransform, type WorldTransform } from '../render/scene-props';
+import { childNodesByParent, composeWorldTransform, type WorldTransform } from '../render/scene-props';
 
 /**
  * VM 最小结构契约（引擎按鸭子类型使用；core 的 VirtualMachine 天然满足）。
@@ -401,10 +400,11 @@ export class SceneRuntime {
   }
 }
 
-/** 收集场景后代中的全部对象（穿过分组；不进入嵌套场景）。 */
+/** 收集场景后代中的全部对象（按 parentId 层级穿过分组与对象挂接；不进入嵌套场景）。 */
 function collectSceneObjects(doc: ProjectDoc, sceneId: string): ObjectNode[] {
   const out: ObjectNode[] = [];
-  const stack: ProjectNode[] = [...childrenOf(doc, sceneId)];
+  const index = childNodesByParent(doc);
+  const stack: ProjectNode[] = [...(index.get(sceneId) ?? [])];
   const guard = new Set<string>([sceneId]);
   while (stack.length > 0) {
     const node = stack.pop();
@@ -412,7 +412,8 @@ function collectSceneObjects(doc: ProjectDoc, sceneId: string): ObjectNode[] {
     guard.add(node.id);
     if (isSceneNode(node)) continue;
     if (isObjectNode(node)) out.push(node);
-    stack.push(...childrenOf(doc, node.id));
+    const children = index.get(node.id);
+    if (children !== undefined) stack.push(...children);
   }
   return out;
 }

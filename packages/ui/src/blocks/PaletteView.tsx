@@ -164,7 +164,6 @@ function PaletteSection({ resolved, blocks, collapsed, onToggle, dynamicOptions,
         <div
           className="ff-palette__grid"
           style={revealed ? undefined : { minHeight: blocks.length * 52 }}
-          aria-hidden={false}
         >
           {revealed
             ? blocks.map((def, index) => (

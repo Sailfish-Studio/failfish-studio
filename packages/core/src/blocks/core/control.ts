@@ -13,12 +13,20 @@ import {
 import { toBool, toNumber } from '../../vm/values';
 import type { Value } from '../../project/model';
 
-/** 执行子栈并捕获「跳出循环」信号（最近一层循环） */
-function* branchWithBreak(ctx: BlockContext, index: number): Generator<void, void, unknown> {
+/**
+ * 循环体执行：LoopBreakSignal 在子栈内抛出后沿 yield* 委托链向上冒泡，
+ * 由循环积木自身的 try/catch 捕获（最近一层循环）。
+ * `runLoop(ctx, body)`：body 为单轮迭代；收到跳出信号时返回 true。
+ */
+function* runLoop(
+  ctx: BlockContext,
+  body: () => Generator<void, void, unknown>,
+): Generator<void, boolean, unknown> {
   try {
-    yield* ctx.runBranch(index);
+    yield* body();
+    return false;
   } catch (err) {
-    if (err instanceof LoopBreakSignal) return;
+    if (err instanceof LoopBreakSignal) return true;
     throw err;
   }
 }
@@ -61,7 +69,8 @@ export const CONTROL_BLOCKS: BlockClassDefinition = {
       run: function* (ctx) {
         const times = Math.max(0, toNumber(ctx.args.TIMES));
         for (let i = 0; i < times; i++) {
-          yield* branchWithBreak(ctx, 0);
+          const broke = yield* runLoop(ctx, () => ctx.runBranch(0));
+          if (broke) return;
           yield;
         }
       },
@@ -75,8 +84,9 @@ export const CONTROL_BLOCKS: BlockClassDefinition = {
       run: function* (ctx) {
         for (;;) {
           const condition = yield* loopCondition(ctx, 'CONDITION');
-          if (toBool(condition)) break;
-          yield* branchWithBreak(ctx, 0);
+          if (toBool(condition)) return;
+          const broke = yield* runLoop(ctx, () => ctx.runBranch(0));
+          if (broke) return;
           yield;
         }
       },
@@ -88,7 +98,8 @@ export const CONTROL_BLOCKS: BlockClassDefinition = {
       spec: '无限重复',
       run: function* (ctx) {
         for (;;) {
-          yield* branchWithBreak(ctx, 0);
+          const broke = yield* runLoop(ctx, () => ctx.runBranch(0));
+          if (broke) return;
           yield;
         }
       },

@@ -455,7 +455,7 @@ textarea.ff-input { height: auto; padding: var(--ff-space-2) var(--ff-space-3); 
 .ff-block__input--string { border-radius: var(--ff-radius-sm); min-width: 60px; text-align: left; }
 .ff-block__select {
   appearance: none; -webkit-appearance: none;
-  background: var(--ff-block-socket); color: var(--ff-block-text);
+  background: var(--ff-block-select-bg); color: var(--ff-block-text);
   border: none; border-radius: var(--ff-radius-full);
   height: 20px; padding: 0 20px 0 8px; max-width: 140px;
   font: inherit; font-size: var(--ff-font-size-sm); font-weight: 500;

@@ -152,9 +152,16 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function requireString(source: Record<string, unknown>, key: string, path: string, issues: string[]): string | null {
+function requireString(
+  source: Record<string, unknown>,
+  key: string,
+  path: string,
+  issues: string[],
+  opts?: { allowEmpty?: boolean },
+): string | null {
   const v = source[key];
-  if (typeof v !== 'string' || v.trim() === '') {
+  const allowEmpty = opts?.allowEmpty ?? false;
+  if (typeof v !== 'string' || (!allowEmpty && v.trim() === '')) {
     issues.push(`${path} 缺少必填字符串字段 ${key}`);
     return null;
   }
@@ -183,7 +190,7 @@ function validatePackStructure(pack: unknown): string[] {
   } else {
     requireString(manifest, 'id', 'manifest', issues);
     requireString(manifest, 'name', 'manifest', issues);
-    requireString(manifest, 'description', 'manifest', issues);
+    requireString(manifest, 'description', 'manifest', issues, { allowEmpty: true });
     if (typeof manifest.kind !== 'string' || !['2d', '3d', 'blank'].includes(manifest.kind)) {
       issues.push(`manifest.kind 必须是 "2d" | "3d" | "blank"（当前为 ${String(manifest.kind)}）`);
     }

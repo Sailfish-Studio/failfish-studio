@@ -16,13 +16,13 @@
  * 防呆：单线程单帧内同步积木数上限（turbo / warp 内 500000，正常 1），防止空循环卡死。
  */
 import type {
-  BlockClassRegistry,
   BlockContext,
   BlockDefinition,
   BlockInputType,
   ThreadFacade,
   VMFacade,
 } from '../blocks/types';
+import type { BlockClassRegistry } from '../blocks/registry';
 import type { Block, ProcedureMutation, Script, Value } from '../project/model';
 import { newId } from '../project/ids';
 import type { RuntimeTarget } from './target';

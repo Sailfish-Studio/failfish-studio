@@ -46,7 +46,8 @@ export const TOKENS_CSS = `:root {
   --ff-block-neutral: #7d8ca3;
   /* 积木上的文字/输入槽（对九种类色对比度均 ≥4.5:1） */
   --ff-block-text: #0a0e18;
-  --ff-block-socket: rgba(9, 14, 26, 0.22);
+  --ff-block-socket: rgba(9, 14, 26, 0.25);
+  --ff-block-select-bg: rgba(255, 255, 255, 0.3);
   --ff-block-input-bg: #ffffff;
   --ff-block-input-text: #17233c;
   --ff-block-input-border: rgba(9, 14, 26, 0.18);
@@ -105,16 +106,16 @@ export const TOKENS_CSS = `:root {
   --ff-on-accent-strong: #0c1424;
   --ff-accent-strong-hover: #a0c0ff;
   --ff-accent-strong-active: #7ba0f5;
-  --ff-danger: #ff707a;
-  --ff-danger-hover: #ff8a92;
-  --ff-danger-strong: #ff707a;
+  --ff-danger: #ff9a9e;
+  --ff-danger-hover: #ffaab2;
+  --ff-danger-strong: #ff9a9e;
   --ff-on-danger-strong: #240a0c;
-  --ff-danger-strong-hover: #ff8f96;
-  --ff-danger-strong-active: #e65f6a;
-  --ff-success: #3fd08a;
-  --ff-success-hover: #63d9a2;
-  --ff-warning: #e8b34a;
-  --ff-warning-hover: #efc46c;
+  --ff-danger-strong-hover: #ffaab2;
+  --ff-danger-strong-active: #ff858c;
+  --ff-success: #58d99b;
+  --ff-success-hover: #79e0ad;
+  --ff-warning: #f2c76a;
+  --ff-warning-hover: #f7d389;
 
   --ff-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ff-shadow-2: 0 2px 8px rgba(0, 0, 0, 0.44);
