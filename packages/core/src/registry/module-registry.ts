@@ -12,13 +12,13 @@ import type {
 
 export type ModuleState = 'registered' | 'loading' | 'loaded' | 'failed' | 'unloaded';
 
-export interface RegistryEvents {
+export type RegistryEvents = {
   'module:registered': { id: string };
   'module:loaded': { id: string };
   'module:failed': { id: string; error: string };
   'module:unloaded': { id: string };
   'contribution:changed': { kind: ContributionKind; module: string };
-}
+};
 
 export interface ModuleEntry {
   readonly manifest: ModuleManifest;
@@ -158,7 +158,7 @@ export class ModuleRegistry {
   getContributions<C extends ContributionKind>(kind: C): TypedContribution<C>[] {
     const byKind = this.contributions.get(kind);
     if (!byKind) return [];
-    return [...byKind.values()].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+    return ([...byKind.values()] as TypedContribution<C>[]).sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
   }
 
   findContribution<C extends ContributionKind>(kind: C, id: string): TypedContribution<C> | undefined {

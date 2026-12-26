@@ -1,9 +1,9 @@
 /** 类型化事件总线：core 层基础设施，无任何外部依赖。 */
 export type Unsubscribe = () => void;
 
-export interface EventMap {
+export type EventMap = {
   readonly [type: string]: unknown;
-}
+};
 
 type Handler<T> = (payload: T) => void;
 

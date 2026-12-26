@@ -27,6 +27,13 @@ import {
   type Variable,
 } from './model';
 import { makeProjectId } from './ids';
+import {
+  isCameraNode,
+  isContainerNode,
+  isCustomNode,
+  isObjectNode,
+  isSceneNode,
+} from './model';
 
 // ---------- 工厂 ----------
 
@@ -98,7 +105,7 @@ export function childrenOf(doc: ProjectDoc, nodeId: string | null): ProjectNode[
   if (nodeId === null) return doc.rootScenes.map((id) => doc.nodes[id]).filter((n) => n !== undefined);
   const parent = doc.nodes[nodeId];
   if (!parent) return [];
-  const order = parent.type === 'scene' || parent.type === 'group' ? parent.order : [];
+  const order = isContainerNode(parent) ? parent.order : [];
   return order.map((id) => doc.nodes[id]).filter((n) => n !== undefined);
 }
 
@@ -107,7 +114,7 @@ export function sceneOf(doc: ProjectDoc, nodeId: string): SceneNode | null {
   const guard = new Set<string>();
   while (current && !guard.has(current.id)) {
     guard.add(current.id);
-    if (current.type === 'scene') return current;
+    if (isSceneNode(current)) return current;
     current = current.parentId === null ? undefined : doc.nodes[current.parentId];
   }
   return null;
@@ -168,7 +175,7 @@ export function addNode(doc: ProjectDoc, node: ProjectNode, parentId: string | n
   }
   const parent = doc.nodes[parentId];
   if (!parent) throw new Error(`父节点不存在: ${parentId}`);
-  if (parent.type === 'scene' || parent.type === 'group') {
+  if (isContainerNode(parent)) {
     const at = index === undefined ? parent.order.length : Math.max(0, Math.min(index, parent.order.length));
     parent.order.splice(at, 0, node.id);
   } else {
@@ -214,7 +221,7 @@ export function removeNode(doc: ProjectDoc, nodeId: string): void {
   if (!node) return;
   for (const child of [...childrenOf(doc, nodeId)]) removeNode(doc, child.id);
   const parent = node.parentId === null ? null : doc.nodes[node.parentId];
-  if (parent && (parent.type === 'scene' || parent.type === 'group')) {
+  if (parent && isContainerNode(parent)) {
     parent.order = parent.order.filter((id) => id !== nodeId);
   } else if (node.parentId === null) {
     const idx = doc.rootScenes.indexOf(nodeId);
@@ -241,7 +248,7 @@ export function moveNode(doc: ProjectDoc, nodeId: string, newParentId: string | 
     }
   }
   const oldParent = node.parentId === null ? null : doc.nodes[node.parentId];
-  if (oldParent && (oldParent.type === 'scene' || oldParent.type === 'group')) {
+  if (oldParent && isContainerNode(oldParent)) {
     oldParent.order = oldParent.order.filter((id) => id !== nodeId);
   } else if (node.parentId === null) {
     const idx = doc.rootScenes.indexOf(nodeId);
@@ -255,7 +262,7 @@ export function moveNode(doc: ProjectDoc, nodeId: string, newParentId: string | 
   }
   const parent = doc.nodes[newParentId];
   if (!parent) throw new Error(`父节点不存在: ${newParentId}`);
-  if (parent.type === 'scene' || parent.type === 'group') {
+  if (isContainerNode(parent)) {
     const at = index === undefined ? parent.order.length : Math.max(0, Math.min(index, parent.order.length));
     parent.order.splice(at, 0, nodeId);
   }
@@ -273,24 +280,24 @@ export function setNodeBase(doc: ProjectDoc, nodeId: string, patch: Partial<Pick
 
 export function updateObjectTransform(doc: ProjectDoc, nodeId: string, patch: Partial<Transform2D>): void {
   const node = doc.nodes[nodeId];
-  if (node?.type === 'object') Object.assign(node.transform, patch);
+  if (node && isObjectNode(node)) Object.assign(node.transform, patch);
 }
 
 export function updateObject(doc: ProjectDoc, nodeId: string, patch: Partial<Pick<ObjectNode, 'costumeIndex' | 'zIndex' | 'draggable' | 'say'>>): void {
   const node = doc.nodes[nodeId];
-  if (node?.type === 'object') Object.assign(node, patch);
+  if (node && isObjectNode(node)) Object.assign(node, patch);
 }
 
 export function addCostume(doc: ProjectDoc, nodeId: string, costume: Costume, at?: number): void {
   const node = doc.nodes[nodeId];
-  if (node?.type !== 'object') return;
+  if (!node || !isObjectNode(node)) return;
   const index = at === undefined ? node.costumes.length : at;
   node.costumes.splice(index, 0, costume);
 }
 
 export function removeCostume(doc: ProjectDoc, nodeId: string, costumeId: string): void {
   const node = doc.nodes[nodeId];
-  if (node?.type !== 'object') return;
+  if (!node || !isObjectNode(node)) return;
   const idx = node.costumes.findIndex((c) => c.id === costumeId);
   if (idx >= 0) node.costumes.splice(idx, 1);
   if (node.costumeIndex >= node.costumes.length && node.costumes.length > 0) {
@@ -300,32 +307,29 @@ export function removeCostume(doc: ProjectDoc, nodeId: string, costumeId: string
 
 export function updateCostume(doc: ProjectDoc, nodeId: string, costumeId: string, patch: Partial<Costume>): void {
   const node = doc.nodes[nodeId];
-  if (node?.type !== 'object') return;
+  if (!node || !isObjectNode(node)) return;
   const costume = node.costumes.find((c) => c.id === costumeId);
   if (costume) Object.assign(costume, patch);
 }
 
 export function updateScene(doc: ProjectDoc, sceneId: string, patch: Partial<Pick<SceneNode, 'sceneType' | 'background'>>): void {
   const scene = doc.nodes[sceneId];
-  if (scene?.type === 'scene') Object.assign(scene, patch);
+  if (scene && isSceneNode(scene)) Object.assign(scene, patch);
 }
 
 export function updateCameraProps(doc: ProjectDoc, nodeId: string, patch: Partial<CameraProps>): void {
   const node = doc.nodes[nodeId];
-  if (node?.type === 'camera') Object.assign(node.props, patch);
+  if (node && isCameraNode(node)) Object.assign(node.props, patch);
 }
 
 export function setCameraType(doc: ProjectDoc, nodeId: string, cameraType: string): void {
   const node = doc.nodes[nodeId];
-  if (node?.type === 'camera') node.cameraType = cameraType;
+  if (node && isCameraNode(node)) node.cameraType = cameraType;
 }
 
 export function updateCustomProps(doc: ProjectDoc, nodeId: string, patch: Record<string, Value>): void {
   const node = doc.nodes[nodeId];
-  if (node && node.type !== 'scene' && node.type !== 'group' && node.type !== 'object' && node.type !== 'camera') {
-    const custom = node as CustomNode;
-    Object.assign(custom.props, patch);
-  }
+  if (node && isCustomNode(node)) Object.assign(node.props, patch);
 }
 
 export function setActiveCamera(doc: ProjectDoc, sceneId: string, cameraNodeId: string | null): void {

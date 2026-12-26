@@ -302,6 +302,27 @@ export const DEFAULT_CAMERA_PROPS: Readonly<CameraProps> = {
   bounds: null,
 };
 
+// ---------- 类型守卫（CustomNode.type 为任意字符串，联合判别必须走守卫） ----------
+
+export function isSceneNode(node: ProjectNode): node is SceneNode {
+  return node.type === 'scene';
+}
+export function isGroupNode(node: ProjectNode): node is GroupNode {
+  return node.type === 'group';
+}
+export function isObjectNode(node: ProjectNode): node is ObjectNode {
+  return node.type === 'object';
+}
+export function isCameraNode(node: ProjectNode): node is CameraNode {
+  return node.type === 'camera';
+}
+export function isContainerNode(node: ProjectNode): node is SceneNode | GroupNode {
+  return node.type === 'scene' || node.type === 'group';
+}
+export function isCustomNode(node: ProjectNode): node is CustomNode {
+  return node.type !== 'scene' && node.type !== 'group' && node.type !== 'object' && node.type !== 'camera';
+}
+
 export const DEFAULT_SETTINGS: Readonly<ProjectSettings> = {
   stageWidth: 480,
   stageHeight: 360,
