@@ -119,7 +119,15 @@ function BlocksArea(): ReactNode {
     });
   }, []);
 
-  useEffect(() => subscribeDrag(() => setDrag(getDragState())), []);
+  useEffect(
+    () =>
+      subscribeDrag(() => {
+        // 拖拽状态是模块级可变对象：浅拷贝换引用，否则 React 按 Object.is 去重不重渲染
+        const state = getDragState();
+        setDrag(state !== null ? { ...state } : null);
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (projectId === null) return;

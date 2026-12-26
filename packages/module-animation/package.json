@@ -11,6 +11,8 @@
   "main": "./src/index.ts",
   "dependencies": {
     "@failfish-studio/core": "workspace:*",
-    "@failfish-studio/engine": "workspace:*"
+    "@failfish-studio/engine": "workspace:*",
+    "@failfish-studio/ui": "workspace:*",
+    "react": "19.3.1"
   }
 }

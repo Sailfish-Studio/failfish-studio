@@ -160,6 +160,7 @@ interface GltfBufferView {
   buffer: number;
   byteOffset?: number;
   byteLength: number;
+  byteStride?: number;
 }
 
 interface GltfJson {
@@ -262,7 +263,9 @@ function parseGltfContainer(bytes: Uint8Array): { json: GltfJson; binChunk: Uint
     const body = bytes.subarray(start, end);
     if (chunkType === CHUNK_JSON) {
       try {
-        json = parseJsonSafe(new TextDecoder().decode(body));
+        // chunk 末尾可能有对齐填充（NUL 或空格）：JSON.parse 前剥掉
+        const text = new TextDecoder().decode(body).replace(/[\u0000\s]+$/, '');
+        json = parseJsonSafe(text);
       } catch (err) {
         throw err instanceof Error ? err : new Error('GLB JSON chunk 解析失败');
       }

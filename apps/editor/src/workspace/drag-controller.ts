@@ -704,8 +704,12 @@ function buildCandidates(
       const inline = blockEl.closest('[data-ff-socket]') !== null;
       const r = blockEl.getBoundingClientRect();
 
-      // 下方拼接（stack / c 块有底榫；cap / reporter / boolean 无）
-      if (sourceStackable && !inline && (resolved.def.shape === 'stack' || resolved.def.shape === 'c')) {
+      // 下方拼接（hat / stack / c 有底榫；cap / reporter / boolean 无）
+      if (
+        sourceStackable &&
+        !inline &&
+        (resolved.def.shape === 'stack' || resolved.def.shape === 'c' || resolved.def.shape === 'hat')
+      ) {
         out.push({
           target: { kind: 'next', scriptId: script.id, blockId },
           highlight: {

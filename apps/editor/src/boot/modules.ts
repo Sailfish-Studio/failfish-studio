@@ -28,24 +28,39 @@ const MODULE_UI_CONTEXT = {
   commandRegistry,
 } as const;
 
-function withModuleUi(id: string, load: () => Promise<LoadableModule>): () => Promise<LoadableModule> {
+/** 模块真实形状：register 收 {hub}（模块协议），registerUi 收 (register, ModuleUiContext) */
+interface ModuleShape {
+  register?: (ctx: { hub: import('@failfish-studio/core').RegistryHub }) => void | Promise<void>;
+  dispose?: () => void | Promise<void>;
+  registerUi?: (
+    register: typeof registerPanelComponent,
+    ctx: { useProjectStore: unknown; useUiStore: unknown; commandRegistry: unknown },
+  ) => void;
+}
+
+function withModuleUi(id: string, load: () => Promise<unknown>): () => Promise<LoadableModule> {
   return async () => {
-    const mod = await load();
+    const mod = (await load()) as Partial<ModuleShape>;
     const originalRegister = mod.register;
-    const registerUi = (mod as { registerUi?: (register: typeof registerPanelComponent, ctx: unknown) => void }).registerUi;
-    if (!registerUi || !originalRegister) return mod;
-    return {
-      ...mod,
-      async register(ctx) {
-        await originalRegister(ctx);
-        try {
-          registerUi(registerPanelComponent, MODULE_UI_CONTEXT);
-        } catch (err) {
-          // 面板注册失败只影响该模块自身 UI，不拖垮加载
-          console.error(`[boot] 模块 ${id} 面板注册失败（已隔离）`, err);
-        }
-      },
+    const registerUi = mod.registerUi;
+    const adapted: LoadableModule = {
+      register: originalRegister
+        ? async () => {
+            // 模块协议：register({hub})；hub 取本 app 的唯一注册表单例
+            await originalRegister({ hub: getHub() });
+            if (registerUi) {
+              try {
+                registerUi(registerPanelComponent, MODULE_UI_CONTEXT);
+              } catch (err) {
+                // 面板注册失败只影响该模块自身 UI，不拖垮加载
+                console.error(`[boot] 模块 ${id} 面板注册失败（已隔离）`, err);
+              }
+            }
+          }
+        : undefined,
+      dispose: mod.dispose,
     };
+    return adapted;
   };
 }
 

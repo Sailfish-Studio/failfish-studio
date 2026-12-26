@@ -151,7 +151,6 @@ export function SoundsPanel(): ReactNode {
     const canvas = e.currentTarget;
     const rect = canvas.getBoundingClientRect();
     const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
-    void bufferCache;
     const buffer = asset !== undefined ? bufferCache.current.get(asset.id) : undefined;
     const duration = buffer?.duration ?? 0;
     return Math.max(0, Math.min(duration, ratio * duration));

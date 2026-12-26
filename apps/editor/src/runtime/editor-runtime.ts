@@ -14,6 +14,7 @@
 import type { ProjectDoc } from '@failfish-studio/core';
 import { VirtualMachine, createEmptyProjectDoc, isSceneNode } from '@failfish-studio/core';
 import { AudioEngine, InputTracker, SceneRuntime } from '@failfish-studio/engine';
+import { useProjectStore } from '@failfish-studio/editor';
 import { useEffect, useState } from 'react';
 import { debuggerService } from '../services/debugger-service';
 import { getHub } from '../services/hub';
@@ -26,6 +27,8 @@ export interface RuntimeHandle {
   readonly input: InputTracker;
   /** 运行时舞台服务（背景 override / 网格 / 指针状态） */
   readonly stage: StageService;
+  /** 创建时打开的工程 id（供舞台面板判断「换项目需重建运行时」） */
+  readonly projectId: string | null;
   /** 加载当前工程文档并启动（绿旗） */
   start(): void;
   stop(): void;
@@ -103,15 +106,17 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
     audio,
     input,
     stage: stageService,
+    projectId: initialDoc?.id ?? null,
     start() {
       const doc = getDoc();
       if (doc !== null) vm.loadDoc(doc);
       const size = stageSizeOf(getDoc());
       scene.resize(size.width, size.height);
       input.attach(canvas, size);
+      // 先绑调试服务再发车：bind 会清空线程表，若在 greenFlag 之后会把刚启动的线程抹掉
+      debuggerService.bind({ vm }, getDoc);
       vm.greenFlag();
       scene.start();
-      debuggerService.bind({ vm }, getDoc);
     },
     stop() {
       vm.stopAll();
@@ -146,6 +151,18 @@ export function disposeRuntime(): void {
     console.error('[runtime] 释放异常', err);
   }
   notify();
+}
+
+/**
+ * 把（已存在的）运行时重新挂到一块新画布上。
+ * 舞台面板随右侧 dock 的 tab 切换会卸载重建——运行时（VM 线程 / 场景状态）
+ * 不应随之销毁；StagePanel 卸载时保留单例，重新挂载时只换画布。
+ */
+export function attachRuntimeCanvas(canvas: HTMLCanvasElement): void {
+  const handle = rt;
+  if (handle === null) return;
+  handle.scene.attach(canvas);
+  handle.input.attach(canvas, stageSizeOf(useProjectStore.getState().doc));
 }
 
 /** 订阅运行时生命周期（init/dispose）；useRuntime 的底层 */

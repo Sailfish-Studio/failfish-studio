@@ -303,7 +303,13 @@ export class Renderer3D implements SceneRenderer {
     }
     const posLoc = gl.getAttribLocation(program, 'a_position');
     const nrmLoc = gl.getAttribLocation(program, 'a_normal');
-    if (posLoc < 0 || nrmLoc < 0) return null;
+    if (posLoc < 0 || nrmLoc < 0) {
+      gl.deleteVertexArray(vao);
+      gl.deleteBuffer(positionBuf);
+      gl.deleteBuffer(normalBuf);
+      gl.deleteBuffer(indexBuf);
+      return null;
+    }
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, positionBuf);
     gl.enableVertexAttribArray(posLoc);

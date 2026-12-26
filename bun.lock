@@ -92,6 +92,8 @@
       "dependencies": {
         "@failfish-studio/core": "workspace:*",
         "@failfish-studio/engine": "workspace:*",
+        "@failfish-studio/ui": "workspace:*",
+        "react": "19.3.1",
       },
     },
     "packages/module-animation": {
@@ -100,6 +102,8 @@
       "dependencies": {
         "@failfish-studio/core": "workspace:*",
         "@failfish-studio/engine": "workspace:*",
+        "@failfish-studio/ui": "workspace:*",
+        "react": "19.3.1",
       },
     },
     "packages/module-shaders": {
@@ -108,6 +112,8 @@
       "dependencies": {
         "@failfish-studio/core": "workspace:*",
         "@failfish-studio/engine": "workspace:*",
+        "@failfish-studio/ui": "workspace:*",
+        "react": "19.3.1",
       },
     },
     "packages/packager": {

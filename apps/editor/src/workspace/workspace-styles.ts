@@ -174,6 +174,11 @@ export const WORKSPACE_CSS = `
 .ff-pal__search { padding: var(--ff-space-2) var(--ff-space-2) 0; }
 .ff-pal__warn { padding: var(--ff-space-2); }
 .ff-pal__body { flex: 1; min-height: 0; }
+/* 编辑器布局：PanelHost 已有左侧面板导航轨，调色板内侧类导航重复占位——隐藏之
+   （分类仍经分节头 chip 可见，全部积木平铺滚动） */
+.ff-pal .ff-palette__rail { display: none; }
+/* 窄栏下放低块网格下限，避免横向滚动 */
+.ff-pal .ff-palette__grid { grid-template-columns: minmax(120px, max-content); }
 
 /* ---------- 场景树 ---------- */
 

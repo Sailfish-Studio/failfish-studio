@@ -10,10 +10,15 @@ import { DockPanel } from './DockPanel';
 import { TopBar } from './TopBar';
 import { usePanelContributions } from './use-panel-contributions';
 
-/** 中央工作区：placement 'center' 的贡献（如 edit.workspace），accordion 折叠面板 */
+/**
+ * 中央工作区：只挂 edit.workspace 一个面板——其余 center 贡献（变量/造型/声音/
+ * 模块面板 edit.shaders 等）由 WorkspacePanel 内部以 tab 组渲染，避免双重渲染。
+ */
 function CenterArea() {
-  const center = usePanelContributions().filter((p) => p.placement === 'center');
-  if (center.length === 0) {
+  const workspace = usePanelContributions().filter(
+    (p) => p.placement === 'center' && p.id === 'edit.workspace',
+  );
+  if (workspace.length === 0) {
     return (
       <EmptyState
         icon="grid"
@@ -22,7 +27,7 @@ function CenterArea() {
       />
     );
   }
-  return <PanelHost panels={center} placement="center" state={{}} />;
+  return <PanelHost panels={workspace} placement="center" state={{ activePanel: 'edit.workspace' }} />;
 }
 
 function DesktopLayout() {

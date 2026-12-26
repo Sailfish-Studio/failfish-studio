@@ -182,8 +182,12 @@ export function attachOrbit(
     e.preventDefault();
   };
 
-  const add = (type: string, listener: EventListenerOrEventListenerObject, opts?: AddEventListenerOptions): void => {
-    canvas.addEventListener(type, listener, opts);
+  const add = <K extends keyof HTMLElementEventMap>(
+    type: K,
+    listener: (ev: HTMLElementEventMap[K]) => void,
+    opts?: boolean | AddEventListenerOptions,
+  ): void => {
+    canvas.addEventListener(type, listener as EventListener, opts);
   };
   add('pointerdown', onPointerDown);
   add('pointermove', onPointerMove);
@@ -196,12 +200,12 @@ export function attachOrbit(
     detach(): void {
       if (detached) return;
       detached = true;
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
-      canvas.removeEventListener('wheel', onWheel);
-      canvas.removeEventListener('contextmenu', onContextMenu);
+      canvas.removeEventListener('pointerdown', onPointerDown as EventListener);
+      canvas.removeEventListener('pointermove', onPointerMove as EventListener);
+      canvas.removeEventListener('pointerup', onPointerUp as EventListener);
+      canvas.removeEventListener('pointercancel', onPointerUp as EventListener);
+      canvas.removeEventListener('wheel', onWheel as EventListener);
+      canvas.removeEventListener('contextmenu', onContextMenu as EventListener);
       dragging = null;
     },
   };

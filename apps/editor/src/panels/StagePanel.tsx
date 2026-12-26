@@ -10,7 +10,7 @@ import { useProjectStore } from '@failfish-studio/editor';
 import { IconButton, StageFrame } from '@failfish-studio/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { disposeRuntime, getRuntime, initRuntime } from '../runtime/editor-runtime';
+import { attachRuntimeCanvas, disposeRuntime, getRuntime, initRuntime } from '../runtime/editor-runtime';
 
 export function StagePanel(): ReactNode {
   const doc = useProjectStore((s) => s.doc);
@@ -24,12 +24,20 @@ export function StagePanel(): ReactNode {
 
   const stageW = doc?.settings.stageWidth ?? 480;
   const stageH = doc?.settings.stageHeight ?? 360;
+  const projectId = doc?.id ?? null;
 
-  // 运行时初始化（卸载时释放；StrictMode 双挂载安全：init 幂等）
+  // 运行时生命周期：换项目 → 重建；同项目面板重挂 → 只换画布（线程与场景状态保留）。
+  // 面板卸载（dock tab 切走）不销毁运行时——调试器/舞台来回切换不打断运行中的项目。
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
-    const handle = initRuntime(() => useProjectStore.getState().doc, canvas);
+    let handle = getRuntime();
+    if (handle === null || handle.projectId !== projectId) {
+      disposeRuntime();
+      handle = initRuntime(() => useProjectStore.getState().doc, canvas);
+    } else {
+      attachRuntimeCanvas(canvas);
+    }
     const off = handle.scene.onFrame((stats) => {
       const now = Date.now();
       if (now - fpsRef.current < 500) return;
@@ -38,9 +46,9 @@ export function StagePanel(): ReactNode {
     });
     return () => {
       off();
-      disposeRuntime();
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   // 舞台逻辑尺寸变化 → 渲染器 + 输入桥同步
   useEffect(() => {

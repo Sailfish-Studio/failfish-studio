@@ -63,7 +63,11 @@ export function getModuleUiContext(): ModuleUiContext | null {
   return current;
 }
 
-/** React hook 形状（ctx 稳定，无订阅需求）；未注入（registerUi 未被调用）返回 null。 */
+/**
+ * React hook 形状（ctx 稳定，无订阅需求）；未注入（registerUi 未被调用）返回 null。
+ * 不变式：registerUi 在注册任何面板组件之前保存 ctx，宿主不在面板挂载期间置空
+ * —— 面板内 `ui?.useProjectStore()` 的可选链实际不会引起 hook 数量漂移。
+ */
 export function useModuleUi(): ModuleUiContext | null {
   return current;
 }
