@@ -16,7 +16,7 @@ import {
   useUiStore,
   type CoreCommandDeps,
 } from '@failfish-studio/editor';
-import { createEmptyProjectDoc, setNodeName, type ProjectDoc } from '@failfish-studio/core';
+import { createEmptyProjectDoc, isSceneNode, setNodeName, type ProjectDoc } from '@failfish-studio/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function docNamed(name: string): ProjectDoc {
@@ -171,12 +171,13 @@ describe('HistoryStack', () => {
 // ---------- 命令中心 ----------
 
 describe('commandRegistry：快捷键与覆盖', () => {
+  const runProject = vi.fn();
   const deps: CoreCommandDeps = {
     saveProject: vi.fn().mockResolvedValue(undefined),
     exportProject: vi.fn().mockResolvedValue(undefined),
     newProject: vi.fn(),
     openProjectManager: vi.fn(),
-    runProject: vi.fn(),
+    runProject,
     stopProject: vi.fn(),
   };
 
@@ -202,7 +203,7 @@ describe('commandRegistry：快捷键与覆盖', () => {
 
   it('execute：命中命令执行；未知命令不抛（toast 错误）', async () => {
     await commandRegistry.execute('project.run');
-    expect(deps.runProject).toHaveBeenCalled();
+    expect(runProject).toHaveBeenCalled();
     const warnSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(commandRegistry.execute('no.such.command')).resolves.toBeUndefined();
     expect(warnSpy).not.toHaveBeenCalled();
@@ -214,7 +215,7 @@ describe('commandRegistry：快捷键与覆盖', () => {
     expect(handled).toBe(true);
     const handledMac = commandRegistry.handleKeydown(keyEvent({ key: 'Enter', metaKey: true }));
     expect(handledMac).toBe(true);
-    expect(deps.runProject).toHaveBeenCalledTimes(2);
+    expect(runProject).toHaveBeenCalledTimes(2);
     // 未注册的组合返回 false
     expect(commandRegistry.handleKeydown(keyEvent({ key: 'F13' }))).toBe(false);
   });
@@ -223,7 +224,7 @@ describe('commandRegistry：快捷键与覆盖', () => {
     useUiStore.getState().setSettings({ keymapOverrides: { 'project.run': 'F9' } });
     expect(commandRegistry.handleKeydown(keyEvent({ key: 'Enter', ctrlKey: true }))).toBe(false);
     expect(commandRegistry.handleKeydown(keyEvent({ key: 'F9' }))).toBe(true);
-    expect(deps.runProject).toHaveBeenCalledTimes(1);
+    expect(runProject).toHaveBeenCalledTimes(1);
   });
 
   it('无修饰键时文本输入控件的普通键入不被抢占；带修饰键的组合仍生效', () => {
@@ -237,7 +238,7 @@ describe('commandRegistry：快捷键与覆盖', () => {
   });
 
   it('命令异常 → 错误 toast，不冒泡', async () => {
-    deps.runProject.mockImplementationOnce(() => {
+    runProject.mockImplementationOnce(() => {
       throw new Error('炸了');
     });
     const errorToasts: string[] = [];
@@ -345,7 +346,7 @@ describe('项目模板', () => {
     expect(doc.libraries.map((l) => l.id).sort()).toEqual(['lib-2d-essentials', 'lib-math']);
     // 3D 模板场景为 3d + 透视摄像机
     const scene = doc.nodes[doc.rootScenes[0]!]!;
-    expect(scene.type === 'scene' ? scene.sceneType : '').toBe('3d');
+    expect(isSceneNode(scene) ? scene.sceneType : '').toBe('3d');
   });
 
   it('createFromTemplate("2d") 不带模块声明；blank 全空', () => {

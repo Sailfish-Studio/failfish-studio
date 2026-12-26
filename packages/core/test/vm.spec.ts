@@ -286,21 +286,20 @@ describe('变量与列表', () => {
     expect(target.getVar('v1')).toBe(2);
   });
 
-  it('已知缺陷：枚举索引标签（fields.INDEX）被默认值注入 args 视为 NaN → 列表项替换 no-op（记录待修复）', async () => {
+  it('枚举索引标签（fields.INDEX）正确解析：默认值不再注入 args，列表项按 fields 替换', async () => {
     const { vm, nodeId } = makeVM((doc, id) => {
       doc.lists.push({ id: 'l1', name: '清单', items: ['a'] });
       mountScript(doc, id, [
         FLAG,
-        // 编辑器把枚举选择存于 fields.INDEX；sequencer 的 applyInputDefaults
-        // 又把 spec.default（'第 1 项'）注入 args.INDEX，resolveListIndex 先按字面量
-        // 数字解析 → NaN → 不替换。当前行为如实断言（修复后应更新本用例）。
+        // 枚举选择存于 fields.INDEX；sequencer 不再把枚举默认标签注入 args，
+        // resolveListIndex 走 fields 分支（'第 1 项' → 1 基索引 1）。
         { opcode: 'ff.variable.list.replace', fields: { LIST: 'l1', INDEX: '第 1 项' }, literals: { ITEM: 'z' } },
       ]);
     });
     vm.turbo = true;
     vm.greenFlag();
     await drive(vm, 50);
-    expect(vm.targets().find((t) => t.nodeId === nodeId)!.getList('l1')).toEqual(['a']);
+    expect(vm.targets().find((t) => t.nodeId === nodeId)!.getList('l1')).toEqual(['z']);
   });
 });
 

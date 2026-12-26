@@ -79,10 +79,10 @@ README-占位说明.txt 占位模板（无宿主文件时）自动生成的说�
 
 | 产物 | 预算 | 说明 |
 |---|---|---|
-| editor 全部 JS | 1600 KB | 当前实测约 713 KB |
-| editor 首屏 JS（入口 chunk） | 1100 KB | 当前实测约 563 KB（懒加载模块分包不计入） |
+| editor 全部 JS | 1600 KB | 当前实测约 979 KB（随模块并行开发浮动） |
+| editor 首屏 JS（入口 chunk） | 1100 KB | 当前实测约 849 KB（懒加载模块分包不计入） |
 | player 全部 JS | 800 KB | 当前实测约 283 KB（IIFE 单文件约 290 KB，gzip 后约 90 KB） |
-| export-host 全部 JS | 300 KB | 当前实测约 243 KB |
+| export-host 全部 JS | 300 KB | 当前实测约 244 KB |
 
 > 「player 92KB」指 gzip 后实测体积（约 90 KB，随版本浮动）；CI 门禁按 **gz 前**字节数对 800 KB 预算判定。
 

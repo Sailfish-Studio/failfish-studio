@@ -38,7 +38,7 @@ function iconOf(name: string | undefined): IconName | undefined {
 export function WorkspacePanel(): ReactNode {
   const hub = getHub();
   const [tab, setTab] = useState<string>('blocks');
-  const [, bump] = useReducer((x: number) => x + 1, 0);
+  const [panelsVersion, bump] = useReducer((x: number) => x + 1, 0);
 
   useEffect(() => {
     return hub.modules.bus.on('contribution:changed', (e) => {
@@ -52,7 +52,8 @@ export function WorkspacePanel(): ReactNode {
         .getContributions('panel')
         .filter((p) => p.placement === 'center' && p.id !== 'edit.workspace')
         .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.title.localeCompare(b.title)),
-    [hub],
+    // panelsVersion：贡献变化时强制重算（bump 仅触发渲染，memo 依赖不变则返回旧值）
+    [hub, panelsVersion],
   );
 
   const tabs: TabItem[] = [

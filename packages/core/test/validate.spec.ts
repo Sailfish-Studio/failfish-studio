@@ -5,6 +5,7 @@
 import {
   addAsset,
   createEmptyProjectDoc,
+  isSceneNode,
   validateProject,
   type Block,
   type ProjectDoc,
@@ -113,7 +114,7 @@ describe('场景树', () => {
     expectHasCode(
       badDoc((d) => {
         const scene = d.nodes['ff_node_scene_blank']!;
-        if (scene.type !== 'scene') throw new Error('不是场景');
+        if (!isSceneNode(scene)) throw new Error('不是场景');
         scene.order.push('no-such-node');
       }),
       'node.order-missing',
@@ -121,7 +122,7 @@ describe('场景树', () => {
     expectHasCode(
       badDoc((d) => {
         const scene = d.nodes['ff_node_scene_blank']!;
-        if (scene.type !== 'scene') throw new Error('不是场景');
+        if (!isSceneNode(scene)) throw new Error('不是场景');
         scene.order.push('ff_node_camera_main');
       }),
       'node.order-duplicate',
@@ -321,7 +322,7 @@ describe('资源交叉引用', () => {
     expectHasCode(
       badDoc((d) => {
         const scene = d.nodes['ff_node_scene_blank']!;
-        if (scene.type !== 'scene') throw new Error('不是场景');
+        if (!isSceneNode(scene)) throw new Error('不是场景');
         scene.background = { kind: 'asset', assetId: 'no-such-asset' };
       }),
       'background.asset-missing',
@@ -345,7 +346,7 @@ describe('资源交叉引用', () => {
         };
         d.nodes.obj1 = obj;
         const scene = d.nodes['ff_node_scene_blank']!;
-        if (scene.type !== 'scene') throw new Error('不是场景');
+        if (!isSceneNode(scene)) throw new Error('不是场景');
         scene.order.push('obj1');
       }),
       'costume.asset-missing',

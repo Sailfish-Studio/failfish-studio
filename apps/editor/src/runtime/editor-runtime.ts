@@ -12,9 +12,9 @@
  * - useRuntime()：React hook，init/dispose 时经模块级 listeners 通知。
  */
 import type { ProjectDoc } from '@failfish-studio/core';
-import { VirtualMachine, createEmptyProjectDoc, isSceneNode } from '@failfish-studio/core';
+import { CloudClient, VirtualMachine, createEmptyProjectDoc, isSceneNode } from '@failfish-studio/core';
 import { AudioEngine, InputTracker, SceneRuntime } from '@failfish-studio/engine';
-import { useProjectStore } from '@failfish-studio/editor';
+import { useProjectStore, useUiStore } from '@failfish-studio/editor';
 import { useEffect, useState } from 'react';
 import { debuggerService } from '../services/debugger-service';
 import { getHub } from '../services/hub';
@@ -118,6 +118,38 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
   });
   vm.services.set('stage', stageService);
 
+  // 云变量：设置中配置了服务器与用户名、且工程存在云变量时连接
+  // （默认 settings.cloudServerUrl = wss://clouddata.turbowarp.org，username 为空即不连接）。
+  // 上行：VM var-changed 且 ☁ 前缀 → cloud.set；下行 v1 由 CloudClient.onChange 记录（不回写 VM）。
+  const cloudSettings = useUiStore.getState().settings;
+  const hasCloudVars = (getDoc()?.variables ?? []).some((v) => v.cloud);
+  const cloud =
+    cloudSettings.cloudServerUrl !== null &&
+    cloudSettings.cloudUsername !== '' &&
+    hasCloudVars &&
+    initialDoc !== null
+      ? new CloudClient({
+          url: cloudSettings.cloudServerUrl,
+          projectId: initialDoc.id,
+          username: cloudSettings.cloudUsername,
+        })
+      : null;
+  if (cloud !== null) {
+    cloud.onStatus = (state, message) => {
+      if (state === 'error') console.warn('[runtime] 云变量连接失败', message);
+    };
+  }
+  const offVarChanged = vm.events.on('var-changed', (event) => {
+    if (cloud === null) return;
+    const v = (event as { id?: string }).id;
+    const variable = getDoc()?.variables.find((x) => x.id === v);
+    if (variable !== undefined && variable.cloud && variable.name.startsWith('☁')) {
+      const value = (event as { value?: unknown }).value;
+      if (typeof value === 'number') cloud.set(variable.name, value);
+      else if (typeof value === 'string' && value !== '' && !Number.isNaN(Number(value))) cloud.set(variable.name, value);
+    }
+  });
+
   // 动画服务：仅在 module-animation 已装载时挂接（保持懒加载语义；模块加载事件补挂）
   let animationDetach: (() => void) | null = null;
   const attachAnimation = (): void => {
@@ -177,6 +209,8 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
       debuggerService.bind({ vm }, getDoc);
       vm.greenFlag();
       scene.start();
+      // 云变量：随绿旗连接（失败只影响云同步，不阻断运行）
+      cloud?.connect();
       // 动画资产随启动刷新（工程文档可能在停止期被编辑）
       if (doc !== null && vm.services.has('animation')) {
         const svc = vm.services.get('animation') as { loadDoc?: (d: ProjectDoc) => void };
@@ -187,6 +221,7 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
       vm.stopAll();
       scene.stop();
       audio.stopAll();
+      cloud?.close();
     },
     restart() {
       this.stop();
@@ -195,6 +230,8 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
     dispose() {
       offModuleLoaded();
       animationDetach?.();
+      cloud?.close();
+      offVarChanged();
       scene.dispose();
       audio.dispose();
       input.detach();

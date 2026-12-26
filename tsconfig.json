@@ -5,9 +5,11 @@
   },
   "include": [
     "packages/*/src",
+    "packages/*/test",
     "apps/*/src",
-    "apps/*/vite.config.ts",
+    "apps/*/test",
     "apps/*/e2e",
+    "apps/*/vite.config.ts",
     "plugins/*/src",
     "scripts",
     "tools",

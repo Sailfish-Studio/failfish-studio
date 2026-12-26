@@ -23,15 +23,17 @@ import {
   transformPoint,
   translate,
   type CameraView2D,
-  type ObjectNode,
-  type ProjectDoc,
-  type TargetApi,
+  type CameraView3D,
 } from '@failfish-studio/engine';
 import {
   DEFAULT_CAMERA_PROPS,
   createEmptyProjectDoc,
+  isSceneNode,
   type CameraNode,
   type CameraProps,
+  type ObjectNode,
+  type ProjectDoc,
+  type TargetApi,
 } from '@failfish-studio/core';
 import { describe, expect, it } from 'vitest';
 
@@ -208,7 +210,7 @@ describe('Camera3D', () => {
   });
 
   it('viewMatrix：眼点 → 原点，视线前方点在 -Z', () => {
-    const view = { eye: [0, 0, 5] as [number, number, number], yaw: 0, pitch: 0, fov: 60, near: 0.1, far: 100, ortho: false, orthoSize: 5 };
+    const view: CameraView3D = { eye: [0, 0, 5], yaw: 0, pitch: 0, fov: 60, near: 0.1, far: 100, ortho: false, orthoSize: 5 };
     const m = Camera3D.viewMatrix(view);
     expect(near(Array.from(transformPoint(m, [0, 0, 5])), [0, 0, 0], 1e-4)).toBe(true);
     expect(transformPoint(m, [0, 0, 0])[2]).toBeCloseTo(-5, 3);
@@ -239,7 +241,7 @@ describe('Camera3D', () => {
     expect(orbitYaw.eye[1]).toBeCloseTo(0, 3);
     expect(orbitYaw.eye[2]).toBeCloseTo(0, 3);
     // pitch 钳制
-    const high = { ...base, eye: [0, 10, 0.001] };
+    const high: CameraView3D = { ...base, eye: [0, 10, 0.001] };
     const clamped = Camera3D.orbit(high, [0, 0, 0], 0, 10, 5);
     expect(clamped.pitch).toBeLessThan(Math.PI / 2);
     expect(clamped.pitch).toBeGreaterThan(Math.PI / 2 - 0.01);
@@ -402,7 +404,7 @@ describe('CameraManager', () => {
     // 改为 3D 场景
     const doc3 = cameraDoc({}, null);
     const scene = doc3.nodes[sceneId]!;
-    if (scene.type !== 'scene') throw new Error('不是场景');
+    if (!isSceneNode(scene)) throw new Error('不是场景');
     scene.sceneType = '3d';
     const views3 = new CameraManager().update(doc3, [], 16);
     const v = views3.get(sceneId)!.view3d!;
@@ -437,7 +439,7 @@ describe('CameraManager', () => {
     );
     const sceneId = doc.rootScenes[0]!;
     const scene = doc.nodes[sceneId]!;
-    if (scene.type !== 'scene') throw new Error('不是场景');
+    if (!isSceneNode(scene)) throw new Error('不是场景');
     // UI 场景：固定视图
     scene.sceneType = 'ui';
     const uiViews = new CameraManager().update(doc, [], 16);

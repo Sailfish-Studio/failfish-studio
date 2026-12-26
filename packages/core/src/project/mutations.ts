@@ -440,11 +440,12 @@ export function connectNext(doc: ProjectDoc, nodeId: string, targetScriptId: str
   if (!tb) return;
   const oldNext = tb.next;
   tb.next = source.top;
+  // 先合并块记录（源链尾此刻才可寻址），再把原后继接到源链尾之后
+  mergeScripts(node.scripts, target, source);
   if (oldNext) {
-    const tail = target.blocks[chainTail(source, source.top)];
+    const tail = target.blocks[chainTail(target, source.top)];
     if (tail) tail.next = oldNext;
   }
-  mergeScripts(node.scripts, target, source);
 }
 
 /** 把 sourceScript 接到 targetBlockId 的 branchIndex 子栈 */
@@ -458,11 +459,11 @@ export function connectBranch(doc: ProjectDoc, nodeId: string, targetScriptId: s
   while (tb.branches.length <= branchIndex) tb.branches.push(null);
   const oldTop = tb.branches[branchIndex];
   tb.branches[branchIndex] = source.top;
+  mergeScripts(node.scripts, target, source);
   if (oldTop) {
-    const tail = target.blocks[chainTail(source, source.top)];
+    const tail = target.blocks[chainTail(target, source.top)];
     if (tail) tail.next = oldTop;
   }
-  mergeScripts(node.scripts, target, source);
 }
 
 /** 把 sourceScript（单一报告器/布尔脚本）放入 targetBlockId 的输入槽；原占用者弹出为独立脚本 */

@@ -20,6 +20,7 @@ import { getVirtualModifiers } from './mobile/VirtualKeys';
 import { useMobileMode } from './mobile/useMobileMode';
 import { initInstallPrompt } from './mobile/pwa-install';
 import { ProjectManagerScreen } from './screens/project-manager/ProjectManagerScreen';
+import { getBootHub } from './boot/modules';
 
 type SplashPhase = 'hidden' | 'show' | 'fade' | 'gone';
 
@@ -85,6 +86,29 @@ function useMcpRestore(): void {
   }, []);
 }
 
+/**
+ * 工程声明的内置可选模块（模板自动装载清单，如 3D 模板的 module-3d）按需懒加载：
+ * boot/modules.ts 的 entry resolver 提供动态 import，ModuleRegistry.load 失败隔离。
+ */
+function useProjectModules(): void {
+  const docId = useProjectStore((s) => s.doc?.id ?? null);
+  useEffect(() => {
+    if (docId === null) return;
+    const doc = useProjectStore.getState().doc;
+    if (doc === null) return;
+    const hub = getBootHub();
+    const wanted = [
+      ...doc.extensions.map((e) => e.id),
+      ...doc.plugins.map((p) => p.id),
+    ].filter((id) => hub.modules.has(id) && hub.modules.state(id) !== 'loaded');
+    for (const id of wanted) {
+      if (LAZY_MODULE_IDS.includes(id)) void hub.modules.load(id);
+    }
+  }, [docId]);
+}
+
+const LAZY_MODULE_IDS = ['module-3d', 'module-shaders', 'module-animation'];
+
 /** 品牌启动过渡层：编辑器首帧后淡出（300ms opacity），动效降级时瞬时移除 */
 function StartupSplash({ phase, onGone }: { phase: SplashPhase; onGone(): void }): React.ReactNode {
   useEffect(() => {
@@ -125,6 +149,7 @@ export function App() {
   useGlobalShortcuts();
   useBeforeUnloadGuard();
   useMcpRestore();
+  useProjectModules();
   useEffect(() => {
     void initInstallPrompt();
   }, []);

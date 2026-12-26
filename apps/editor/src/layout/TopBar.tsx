@@ -29,42 +29,33 @@ function isFunction(v: unknown): v is (...args: unknown[]) => unknown {
  * packager 为并行开发中的可选导出器，导出函数名不进入编译期依赖，运行期鸭子探测。
  */
 async function probeHtmlExport(): Promise<(() => Promise<void>) | null> {
-  type PackagerModule = Record<string, unknown>;
-  let ns: PackagerModule;
+  const playerBundleJs = __FF_PLAYER_BUNDLE__;
   try {
-    ns = (await import('@failfish-studio/packager')) as PackagerModule;
+    const { exportHtml } = await import('@failfish-studio/packager');
+    if (!isFunction(exportHtml)) return null;
+    return async () => {
+      const doc = useProjectStore.getState().doc;
+      if (doc === null) return;
+      try {
+        if (!playerBundleJs || playerBundleJs.length < 100) {
+          useUiStore.getState().pushToast('播放器运行时未构建：请先执行 bun run --cwd apps/player build 再导出', 'warn');
+          return;
+        }
+        const result = exportHtml({
+          doc,
+          assets: collectDocAssets(doc),
+          playerBundleJs,
+          options: { title: doc.name },
+        });
+        download(result.filename, result.html, 'text/html');
+        useUiStore.getState().pushToast(`已导出 ${result.filename}（${Math.round(result.totalBytes / 1024)} KB）`, 'success');
+      } catch (err) {
+        useUiStore.getState().pushToast(`导出 HTML 失败：${errorMessage(err)}`, 'error');
+      }
+    };
   } catch {
     return null;
   }
-  for (const name of ['exportHtml', 'buildHtml', 'packageHtml', 'exportToHtml', 'packageProject', 'build']) {
-    const candidate = ns[name];
-    if (isFunction(candidate)) {
-      return async () => {
-        const doc = useProjectStore.getState().doc;
-        if (doc === null) return;
-        try {
-          const result = await candidate(doc, collectDocAssets(doc));
-          if (result !== null && typeof result === 'object' && 'filename' in result) {
-            const pack = result as { filename?: unknown; content?: unknown };
-            if (typeof pack.filename === 'string' && typeof pack.content === 'string') {
-              download(pack.filename, pack.content, 'text/html');
-              useUiStore.getState().pushToast(`已导出 ${pack.filename}`, 'success');
-              return;
-            }
-          }
-          if (typeof result === 'string') {
-            download(`${doc.name || 'project'}.html`, result, 'text/html');
-            useUiStore.getState().pushToast('已导出 HTML', 'success');
-            return;
-          }
-          useUiStore.getState().pushToast('导出器返回了无法识别的结果', 'warn');
-        } catch (err) {
-          useUiStore.getState().pushToast(`导出 HTML 失败：${errorMessage(err)}`, 'error');
-        }
-      };
-    }
-  }
-  return null;
 }
 
 function download(filename: string, content: string, mime: string): void {
@@ -96,7 +87,9 @@ export function TopBar() {
   useEffect(() => {
     let cancelled = false;
     void probeHtmlExport().then((fn) => {
-      if (!cancelled) setHtmlExport(fn);
+      // 注意：fn 是函数——直接 setHtmlExport(fn) 会被 React 当作 updater 调用 fn(prev)
+      // （fn 为 async，状态会存成它返回的 Promise）。必须包一层惰性赋值。
+      if (!cancelled) setHtmlExport(() => fn);
     });
     return () => {
       cancelled = true;

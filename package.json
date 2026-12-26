@@ -7,7 +7,7 @@
     "scaffold": "bun tools/scaffold-packages.ts",
     "check:deps": "bun scripts/check-dependency-graph.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "bun run --cwd apps/editor build && bun run --cwd apps/player build && bun run --cwd apps/export-host build",
+    "build": "bun run --cwd apps/player build && bun run --cwd apps/editor build && bun run --cwd apps/export-host build",
     "test": "vitest run",
     "dev:editor": "bun run --cwd apps/editor dev",
     "dev:player": "bun run --cwd apps/player dev",

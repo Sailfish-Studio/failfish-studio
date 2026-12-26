@@ -556,7 +556,10 @@ export class VirtualMachine implements VMFacade, SequencerHost, TargetHost {
 
 /** 键名归一化：接受枚举标签与常见 DOM KeyboardEvent.key 名称 */
 function normalizeKeyName(key: string): string {
-  const s = key.trim().toLowerCase();
+  const raw = key;
+  // DOM KeyboardEvent.key 的字面空格 ' ' 也要归一为「空格」（InputTracker 已先归一，此处兜底）
+  if (raw === ' ') return '空格';
+  const s = raw.trim().toLowerCase();
   switch (s) {
     case 'space':
     case '空格':

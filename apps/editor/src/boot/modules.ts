@@ -70,6 +70,16 @@ const LAZY_ENTRIES: Readonly<Record<string, () => Promise<LoadableModule>>> = {
   'module-animation': withModuleUi('module-animation', () => import('@failfish-studio/module-animation')),
 };
 
+/**
+ * 懒加载模块的占位清单：ModuleRegistry.load 需要 manifest 先注册；真正加载时
+ * 模块自身的 register() 幂等跳过重复注册并挂上完整清单信息/贡献。
+ */
+const LAZY_MANIFESTS: ReadonlyArray<import('@failfish-studio/core').ModuleManifest> = [
+  { id: 'module-3d', name: '3D', version: '0.1.0', layer: 'module', depends: [], optional: true, permissions: ['gpu'], load: 'lazy', source: 'builtin', description: '3D 场景：WebGL2 渲染、网格/灯光节点、轨道控制' },
+  { id: 'module-shaders', name: '材质与着色器', version: '0.1.0', layer: 'module', depends: [], optional: true, permissions: ['gpu'], load: 'lazy', source: 'builtin', description: '着色器编辑与编译、材质、后处理链' },
+  { id: 'module-animation', name: '骨骼动画', version: '0.1.0', layer: 'module', depends: [], optional: true, permissions: [], load: 'lazy', source: 'builtin', description: '2D 骨骼动画：骨架、时间线、状态机' },
+];
+
 let booted = false;
 
 /**
@@ -83,8 +93,11 @@ export function bootModules(): ReturnType<typeof getHub> {
   // 内置类库（lib-*；stub 时期注册 0 个类，不报错）
   register2dEssentials(hub);
   registerMath(hub);
-  // 可选模块的懒加载入口
+  // 可选模块的懒加载入口 + 占位清单
   hub.modules.setEntryResolver((id) => LAZY_ENTRIES[id]);
+  for (const manifest of LAZY_MANIFESTS) {
+    if (!hub.modules.has(manifest.id)) hub.modules.register(manifest);
+  }
   // 命令贡献 → 命令中心（contribution:changed 事件驱动增删同步）。
   // 返回的反同步函数在壳层生命周期内用不到（注册表与应用同生共死），有意忽略。
   void syncCommandContributions(hub);

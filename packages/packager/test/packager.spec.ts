@@ -111,7 +111,7 @@ async function makeTemplateFile(
   files: ReadonlyArray<{ path: string; data: Uint8Array }>,
 ): Promise<File> {
   const entries = [{ path: 'template.json', data: encodeUtf8(`${JSON.stringify(manifest, null, 2)}\n`) }, ...files];
-  return new File([buildZip(entries)], 'test-template.zip');
+  return new File([buildZip(entries) as BlobPart], 'test-template.zip');
 }
 
 const HOST_BYTES = encodeUtf8('native host placeholder');
@@ -166,7 +166,7 @@ describe('导出模板系统', () => {
   });
 
   it('结构缺失：无 template.json → 可读中文错误', async () => {
-    const file = new File([buildZip([{ path: 'host/app.bin', data: HOST_BYTES }])], 'no-manifest.zip');
+    const file = new File([buildZip([{ path: 'host/app.bin', data: HOST_BYTES }]) as BlobPart], 'no-manifest.zip');
     await expect(importTemplateFromFile(file)).rejects.toThrow(/结构缺失.*template\.json/);
   });
 
@@ -197,7 +197,7 @@ describe('导出模板系统', () => {
       platform: 'ios',
       files: [{ path: 'host/ios-shell.bin', role: 'host', data: HOST_BYTES }],
     });
-    const template = await importTemplateFromFile(new File([zip], 'sdk-template.zip'));
+    const template = await importTemplateFromFile(new File([zip as BlobPart], 'sdk-template.zip'));
     expect(template.id).toBe('sdk-template');
     expect(template.platform).toBe('ios');
     expect(template.files[0]?.role).toBe('host');

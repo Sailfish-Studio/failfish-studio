@@ -170,7 +170,7 @@ describe('结构校验错误分支', () => {
 
   it('packToDoc：结构无效时返回 issues 且不产出 doc', () => {
     const pack = buildPack(makeDoc()) as unknown as ResourcePack;
-    const broken = packToDoc({ ...pack, version: 99 } as ResourcePack);
+    const broken = packToDoc({ ...pack, version: 99 } as unknown as ResourcePack);
     expect(broken.doc).toBeUndefined();
     expect(broken.issues.length).toBeGreaterThan(0);
   });

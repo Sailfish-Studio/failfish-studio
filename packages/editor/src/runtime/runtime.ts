@@ -49,6 +49,8 @@ export interface EditorRuntimeOptions {
 }
 
 interface VarChangedEvent {
+  /** core VM 负载为 { id, value, cloud }；name 仅为兼容保留 */
+  id?: unknown;
   name?: unknown;
   value?: unknown;
 }
@@ -118,17 +120,23 @@ export function createEditorRuntime(opts: EditorRuntimeOptions): EditorRuntime {
   }
 
   // 云变量上行桥：VM 内以 '☁' 开头的变量变更 → 上报云服务器。
+  // core VM 的 'var-changed' 负载为 { id, value, cloud }；名字由文档变量表解析。
   // 下行（服务器 → 编辑器）v1 不处理，由 VM 侧自行同步；此处只实现上行。
+  const cloudVarName = (id: string): string | null => {
+    const v = opts.doc.variables.find((x) => x.id === id);
+    return v !== undefined && v.cloud && v.name.startsWith('☁') ? v.name : null;
+  };
   const offVarChanged = opts.vm.events.on('var-changed', (payload: never) => {
     if (!opts.cloud || !running) return;
     const event = payload as unknown as VarChangedEvent;
+    const name = typeof event?.name === 'string' ? event.name : typeof event?.id === 'string' ? cloudVarName(event.id) : null;
     if (
-      typeof event?.name === 'string' &&
-      event.name.startsWith('☁') &&
+      name !== null &&
+      name.startsWith('☁') &&
       (typeof event.value === 'number' || typeof event.value === 'string')
     ) {
       try {
-        opts.cloud.client.set(event.name, event.value);
+        opts.cloud.client.set(name, event.value);
       } catch (err) {
         console.error('[runtime] 云变量上行失败', err);
       }

@@ -29,6 +29,7 @@ import {
   saveVariant,
   setPostEffect,
   ShaderGraphError,
+  type ShaderGraph,
   variantsOf,
   VARIANTS_KEY,
 } from '../src';
@@ -55,7 +56,7 @@ describe('parseGlslErrors', () => {
 });
 
 describe('graphToGLSL', () => {
-  const graph = {
+  const graph: ShaderGraph = {
     nodes: [
       { id: 'out', type: 'output', params: {} },
       { id: 'u_color', type: 'uniform', params: { name: 'u_color', type: 'vec4' } },
@@ -81,7 +82,7 @@ describe('graphToGLSL', () => {
   });
 
   it('float 与 vec4 相加 → 可读类型错误', () => {
-    const bad = {
+    const bad: ShaderGraph = {
       nodes: [
         { id: 'out', type: 'output', params: {} },
         { id: 'f', type: 'constant', params: { value: 1 } },
@@ -226,7 +227,7 @@ describe('material 服务', () => {
     const doc = createEmptyProjectDoc('3d', '测试');
     const shader = importBuiltinShader(doc, 'lambert')!;
     const material = createMaterialFromShader(doc, shader, '红材质');
-    doc.materials[material.id].uniforms.u_color = '#ff0000';
+    doc.materials[material.id] = { ...doc.materials[material.id]!, uniforms: { ...doc.materials[material.id]!.uniforms, u_color: '#ff0000' } };
     clearPostEffects();
     expect(applyMaterialToPost(doc, material.id)).toBe(true);
     const chain = enabledPostChain();
@@ -247,7 +248,7 @@ describe('material 服务', () => {
     doc.nodes[mesh.id] = mesh as never;
     expect(applyMaterialToMeshColor(doc, material.id, 'mesh1')).toBe(true);
     expect(doc.nodes.mesh1).toBeDefined();
-    expect((doc.nodes.mesh1 as { props: { color: string } }).props.color).toBe('#ff0000');
+    expect((doc.nodes.mesh1 as unknown as { props: { color: string } }).props.color).toBe('#ff0000');
 
     // mat:object 桥约定
     const target = { effects: {} as Record<string, number> };
@@ -281,7 +282,7 @@ describe('post: 桥约定', () => {
     const disableBlock = mod.SHADER_BLOCKS.blocks.find((b) => b.opcode === 'ff.shader.post.disableAll');
     expect(mod.SHADER_BLOCKS.id).toBe('ff.shader');
     expect(enableBlock?.spec).toBe('启用后处理 %SHADER');
-    expect(enableBlock?.inputs.SHADER.type).toBe('enum');
+    expect(enableBlock?.inputs?.SHADER.type).toBe('enum');
     expect(disableBlock?.spec).toBe('禁用全部后处理');
   });
 });

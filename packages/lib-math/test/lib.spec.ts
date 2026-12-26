@@ -165,9 +165,9 @@ describe('ff.noise 柏林噪声', () => {
     for (let i = 0; i < 64; i++) {
       const x = i * 0.37;
       const v = evaluate(hub, 'ff.noise.value', { X: x });
-      expect(Math.abs(v)).toBeLessThanOrEqual(2);
+      expect(Math.abs(Number(v))).toBeLessThanOrEqual(2);
       const v2 = evaluate(hub, 'ff.noise.value2d', { X: x, Y: -x });
-      expect(Math.abs(v2)).toBeLessThanOrEqual(2);
+      expect(Math.abs(Number(v2))).toBeLessThanOrEqual(2);
     }
     // NaN 字符串输入不抛、按 0 兜底
     expect(evaluate(hub, 'ff.noise.value', { X: 'abc' })).toBe(evaluate(hub, 'ff.noise.value', { X: 0 }));

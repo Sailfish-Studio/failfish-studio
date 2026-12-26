@@ -378,6 +378,13 @@ function applyInputDefaults(def: BlockDefinition, args: Record<string, Value>): 
   if (!def.inputs) return;
   for (const [name, spec] of Object.entries(def.inputs)) {
     if (args[name] !== undefined) continue;
+    // 枚举/变量/列表/广播类下拉的取值存 fields（块实现按 fields 读取），
+    // 默认值不注入 args——避免枚举标签（如「第 1 项」）走数字解析路径。
+    if (spec.type === 'enum' || spec.type === 'variable' || spec.type === 'list' || spec.type === 'broadcast') continue;
+    if (spec.type === 'color') {
+      args[name] = spec.default ?? '#ff6680';
+      continue;
+    }
     args[name] = spec.default ?? defaultByInputType(spec.type);
   }
 }

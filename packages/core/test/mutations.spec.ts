@@ -13,12 +13,14 @@ import {
   createEmptyProjectDoc,
   detachBlockChain,
   findScript,
+  isSceneNode,
   removeBlock,
   removeNode,
   moveNode,
   setInput,
   type Block,
   type ProjectDoc,
+  type SceneNode,
   type Script,
 } from '@failfish-studio/core';
 import { describe, expect, it } from 'vitest';
@@ -72,14 +74,14 @@ describe('节点操作', () => {
     const obj2 = addObjectNode(doc, { name: '对象2', parentId: sceneId });
     expect(obj2.parentId).toBe(sceneId);
     const scene = doc.nodes[sceneId]!;
-    if (scene.type !== 'scene') throw new Error('不是场景');
+    if (!isSceneNode(scene)) throw new Error('不是场景');
     expect(scene.order).toContain(obj2.id);
     // 挂到 object 下：提升为其父容器（scene）的兄弟
     const obj3 = addObjectNode(doc, { name: '对象3', parentId: objId });
     expect(obj3.parentId).toBe(sceneId);
     expect(scene.order).toContain(obj3.id);
     // 根级（无父）
-    const rootScene = { ...scene, id: 'ff_node_scene_root', parentId: null, order: [] } as typeof scene;
+    const rootScene: SceneNode = { ...scene, id: 'ff_node_scene_root', parentId: null, order: [] };
     addNode(doc, rootScene, null);
     expect(doc.rootScenes).toContain('ff_node_scene_root');
   });
@@ -220,12 +222,9 @@ describe('积木图操作', () => {
     // 源脚本被合并移除（块并入目标脚本）
     expect(doc.nodes[objId]!.scripts).toHaveLength(1);
     expect(script.blocks[src.ids[1]]).toBeDefined();
-    expect(chainTail(script, main.ids[0]!)).toBe(src.ids[1]);
-    // 已知缺陷（记录待修复）：connectNext 在 mergeScripts 之前查
-    // target.blocks[chainTail(source, source.top)] —— 源链尾块此刻尚不在目标脚本中，
-    // 「原后继接到源链尾之后」的重接被跳过：原后继块仍留在 blocks 中但脱离链（成孤块）。
-    expect(script.blocks[src.ids[1]]!.next).toBeNull();
-    expect(script.blocks[main.ids[1]]).toBeDefined(); // 原后继块未被删除，只是脱离引用链
+    // 插入语义：hat → x → y → a（原后继接到源链尾之后）
+    expect(script.blocks[src.ids[1]]!.next).toBe(main.ids[1]);
+    expect(chainTail(script, main.ids[0]!)).toBe(main.ids[1]);
     // 拆链语义本身正确（无输入槽/子栈后代时拖出为独立脚本）
     const scriptId = detachBlockChain(doc, objId, script.id, src.ids[0]!, 5, 5);
     const moved = findScript(doc, objId, scriptId)!;
@@ -245,9 +244,8 @@ describe('积木图操作', () => {
     connectBranch(doc, objId, targetScript.id, c.id, 0, src.script.id);
     expect(targetScript.blocks[c.id]!.branches[0]).toBe(src.ids[0]);
     expect(targetScript.blocks[src.ids[1]]).toBeDefined(); // 源链并入目标脚本
-    // 已知缺陷（记录待修复）：与 connectNext 同源 —— 原子栈顶块未被接到源链尾后，
-    // 仍留在 blocks 中但脱离引用链。
-    expect(targetScript.blocks[src.ids[1]]!.next).toBeNull();
+    // 插入语义：原子栈顶块接到源链尾之后
+    expect(targetScript.blocks[src.ids[1]]!.next).toBe(old.id);
     expect(targetScript.blocks[old.id]).toBeDefined();
     // 空子栈插入（无原顶块）：正常语义
     const c2 = stackBlock('ff.control.repeat', { branches: [null] });
@@ -263,7 +261,7 @@ describe('积木图操作', () => {
     const set = stackBlock('ff.variable.set');
     const scriptId = addBlock(doc, objId, set, null);
     const target = findScript(doc, objId, scriptId)!;
-    const reporter1 = stackBlock('ff.operator.add', { shape: 'reporter' });
+    const reporter1 = stackBlock('ff.operator.add'); // 报告器（opcode 解析决定）
     addBlock(doc, objId, reporter1, { kind: 'input', blockId: set.id, input: 'VALUE' });
     expect(target.blocks[set.id]!.inputs.VALUE).toBe(reporter1.id);
     // 换上第二个报告器 → 第一个弹出为独立脚本
@@ -288,7 +286,7 @@ describe('积木图操作', () => {
     const keep = stackBlock('ff.object.show');
     const drop = stackBlock('ff.control.repeat', { branches: [null] });
     const tail = stackBlock('ff.object.hide');
-    const inputChild = stackBlock('ff.operator.add', { shape: 'reporter' });
+    const inputChild = stackBlock('ff.operator.add'); // 报告器（opcode 解析决定）
     const branchChild = stackBlock('ff.object.moveto');
     const blocks: Record<string, Block> = {
       [hat.id]: hat,
