@@ -5,11 +5,14 @@
   },
   "include": [
     "packages/*/src",
-    "apps/*",
+    "apps/*/src",
+    "apps/*/vite.config.ts",
+    "apps/*/e2e",
     "plugins/*/src",
     "scripts",
     "tools",
-    "vite.shared.ts"
+    "vite.shared.ts",
+    "playwright.config.ts"
   ],
   "exclude": ["**/node_modules", "**/dist", "**/.git"]
 }

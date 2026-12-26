@@ -101,12 +101,13 @@ export class CanvasRenderer2D implements SceneRenderer {
     const nw = Math.max(1, Math.round(w));
     const nh = Math.max(1, Math.round(h));
     const nd = dpr > 0 ? dpr : 1;
-    if (this.width === nw && this.height === nh && this.dpr === nd) return;
+    const bw = Math.round(nw * nd);
+    const bh = Math.round(nh * nd);
+    // 早退必须连同画布后备存储一起校验：默认构造（480×360×1）可能从未写入 canvas
+    if (this.width === nw && this.height === nh && this.dpr === nd && this.canvas.width === bw && this.canvas.height === bh) return;
     this.width = nw;
     this.height = nh;
     this.dpr = nd;
-    const bw = Math.round(nw * nd);
-    const bh = Math.round(nh * nd);
     if (this.canvas.width !== bw) this.canvas.width = bw;
     if (this.canvas.height !== bh) this.canvas.height = bh;
   }

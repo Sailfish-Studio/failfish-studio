@@ -12,7 +12,7 @@
  * - useRuntime()：React hook，init/dispose 时经模块级 listeners 通知。
  */
 import type { ProjectDoc } from '@failfish-studio/core';
-import { VirtualMachine, createEmptyProjectDoc } from '@failfish-studio/core';
+import { VirtualMachine, createEmptyProjectDoc, isSceneNode } from '@failfish-studio/core';
 import { AudioEngine, InputTracker, SceneRuntime } from '@failfish-studio/engine';
 import { useEffect, useState } from 'react';
 import { debuggerService } from '../services/debugger-service';
@@ -55,7 +55,7 @@ export function getRuntime(): RuntimeHandle | null {
 export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasElement): RuntimeHandle {
   disposeRuntime();
   const hub = getHub();
-  const vm = new VM({ classRegistry: hub.blockClasses });
+  const vm = new VirtualMachine({ classRegistry: hub.blockClasses });
   const stageService = createStageService();
   const initialDoc = getDoc();
   if (initialDoc !== null) vm.loadDoc(initialDoc);
@@ -73,7 +73,7 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
     const sceneId = doc.entrySceneId ?? doc.rootScenes[0] ?? null;
     if (sceneId === null) return doc;
     const scene = doc.nodes[sceneId];
-    if (scene === undefined || scene.type !== 'scene' || scene.background.kind !== 'color') return doc;
+    if (scene === undefined || !isSceneNode(scene) || scene.background.kind !== 'color') return doc;
     if (scene.background.color === override) return doc;
     return {
       ...doc,

@@ -98,10 +98,11 @@ export function VariablesPanel(): ReactNode {
     if (raw === '') return;
     const name = newCloud && !raw.startsWith('☁') ? `☁ ${raw}` : raw;
     if (doc.variables.some((v) => v.name === name)) {
-      projectActions.selectNode(null);
+      useUiStore.getState().pushToast(`变量「${name}」已存在`, 'warn');
       return;
     }
-    const initial: Value = newInitial.trim() !== '' && !Number.isNaN(Number(newInitial)) ? Number(newInitial) : newInitial.trim() === '' ? 0 : newInitial;
+    const t = newInitial.trim();
+    const initial: Value = t === '' ? 0 : !Number.isNaN(Number(t)) ? Number(t) : t;
     projectActions.apply('新建变量', (d) => {
       addVariable(d, { id: makeVariableId(), name, cloud: newCloud, value: initial });
     });
@@ -288,7 +289,6 @@ export function VariablesPanel(): ReactNode {
                     }}
                     onImportCsv={(file) => importCsv(l.id, file)}
                     onExportCsv={() => exportCsv(l.name, l.items)}
-                    csvInputRef={csvImportRef}
                   />
                 ))
               )}
@@ -431,7 +431,6 @@ function ListRow(props: {
   onDelete(): void;
   onImportCsv(file: File): void;
   onExportCsv(): void;
-  csvInputRef: React.RefObject<HTMLInputElement | null>;
 }): ReactNode {
   const { id, items, refs, refsOpen, expanded } = props;
   return (
@@ -542,10 +541,20 @@ function ListRow(props: {
                   <Icon name="export" size={13} />
                   导出 CSV
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => props.csvInputRef.current?.click()}>
+                <label className="ff-button ff-button--sm ff-button--secondary" style={{ cursor: 'pointer' }}>
                   <Icon name="file" size={13} />
                   导入 CSV
-                </Button>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      if (file !== undefined) props.onImportCsv(file);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
               </div>
             </div>
           </td>
@@ -601,6 +610,3 @@ function parseCsvLine(line: string): Value {
   const trimmed = joined.trim();
   return trimmed !== '' && !Number.isNaN(Number(trimmed)) ? Number(trimmed) : joined;
 }
-
-// 未使用警告规避：setBlockField 由积木字段编辑路径使用（ScriptStack 引用同名 core API）
-void setBlockField;

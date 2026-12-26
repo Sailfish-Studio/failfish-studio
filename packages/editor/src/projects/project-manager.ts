@@ -290,18 +290,47 @@ class ProjectManager {
     if (!isPlainObject(parsed)) {
       return { ok: false, issues: ['.ffpack 内容无法识别（不是有效的 pack 结构）'] };
     }
-    if (parsed.ok !== true) {
-      const issues = Array.isArray(parsed.issues)
-        ? parsed.issues.map((s) => String(s))
-        : ['pack 结构校验未通过'];
-      return { ok: false, issues };
+    // core parsePack 形状：{ pack?: ResourcePack; issues: string[] }
+    const issues = Array.isArray(parsed.issues) ? parsed.issues.map((s) => String(s)) : [];
+    const pack = isPlainObject(parsed.pack) ? parsed.pack : null;
+    if (!pack || issues.length > 0) {
+      return { ok: false, issues: issues.length > 0 ? issues : ['pack 结构校验未通过'] };
     }
-    const doc = toDoc(parsed.doc);
-    if (!doc) {
-      return { ok: false, issues: ['pack 中的工程文档缺少 id/nodes，结构无效'] };
+    const packToDoc = coreFn('packToDoc');
+    if (!packToDoc) {
+      return { ok: false, issues: ['核心包尚未提供 packToDoc，暂时无法导入 .ffpack 文件'] };
     }
-    const assets =
-      parsed.assets instanceof Map ? (parsed.assets as unknown as Map<string, Uint8Array>) : new Map<string, Uint8Array>();
+    let converted: unknown;
+    try {
+      converted = packToDoc(pack);
+    } catch (err) {
+      return { ok: false, issues: [`工程文档重建失败：${errorMessage(err)}`] };
+    }
+    if (!isPlainObject(converted) || !Array.isArray((converted as { issues?: unknown[] }).issues)) {
+      return { ok: false, issues: ['packToDoc 返回结构无法识别'] };
+    }
+    const docIssues = ((converted as { issues: unknown[] }).issues).map((s) => String(s));
+    const doc = toDoc((converted as { doc?: unknown }).doc);
+    if (!doc || docIssues.length > 0) {
+      return { ok: false, issues: docIssues.length > 0 ? docIssues : ['pack 中的工程文档缺少 id/nodes，结构无效'] };
+    }
+    // pack 内字节 → assets Map
+    const assets = new Map<string, Uint8Array>();
+    const packAssets = Array.isArray((pack as { assets?: unknown }).assets) ? (pack as { assets: unknown[] }).assets : [];
+    const base64ToBytes = coreFn('base64ToBytes');
+    for (const entry of packAssets) {
+      if (!isPlainObject(entry) || typeof entry.id !== 'string' || typeof entry.data !== 'string') continue;
+      let bytes: Uint8Array | null = null;
+      if (base64ToBytes) {
+        try {
+          const out = base64ToBytes(entry.data);
+          if (out instanceof Uint8Array) bytes = out;
+        } catch {
+          bytes = null;
+        }
+      }
+      if (bytes) assets.set(entry.id, bytes);
+    }
     try {
       const record = makeRecord(doc);
       const storage = await this.getStorage();
@@ -323,7 +352,13 @@ class ProjectManager {
     if (!buildPack || !serializePack) {
       throw new Error('核心包尚未提供 buildPack/serializePack，暂时无法导出 .ffpack');
     }
-    const pack = buildPack(doc, assets);
+    // core buildPack(doc, opts?) 从 doc.assets[*].data 取字节：把字节 Map 合并进文档克隆
+    const withBytes = structuredClone(doc);
+    for (const entry of Object.values(withBytes.assets)) {
+      const bytes = assets.get(entry.id);
+      if (bytes) entry.data = bytes;
+    }
+    const pack = buildPack(withBytes);
     const content = serializePack(pack);
     if (typeof content !== 'string') {
       throw new Error('serializePack 未返回字符串内容');

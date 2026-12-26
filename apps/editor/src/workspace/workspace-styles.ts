@@ -7,7 +7,7 @@ export const WORKSPACE_CSS = `
 /* ---------- 工作区表面 ---------- */
 
 .ff-ws {
-  position: relative; flex: 1; min-height: 0; overflow: hidden;
+  position: relative; height: 100%; overflow: hidden;
   background: var(--ff-surface); cursor: grab; touch-action: none; user-select: none;
   outline: none;
 }
@@ -133,7 +133,10 @@ export const WORKSPACE_CSS = `
 
 /* ---------- 面板通用 ---------- */
 
-.ff-ed { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* 面板根：父级给出确定高度时填满；accordion 等不定高容器回退最小高度（可滚动） */
+.ff-ed { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
+/* Tabs 根（ui 组件）在面板根内撑满剩余空间 */
+.ff-ed > .ff-tabs { flex: 1; min-height: 0; }
 .ff-ed__scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--ff-space-3); display: flex; flex-direction: column; gap: var(--ff-space-3); }
 .ff-ed__bar { display: flex; align-items: center; gap: var(--ff-space-1); padding: var(--ff-space-2); border-bottom: 1px solid var(--ff-border); flex-wrap: wrap; }
 .ff-ed__title { font-size: var(--ff-font-size-sm); font-weight: 700; color: var(--ff-text-muted); flex: 1; min-width: 0; }
@@ -212,7 +215,7 @@ export const WORKSPACE_CSS = `
 
 /* ---------- 造型编辑器 ---------- */
 
-.ff-cost { display: flex; height: 100%; min-height: 0; }
+.ff-cost { display: flex; flex: 1; min-height: 0; }
 .ff-cost__list { width: 168px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--ff-border); }
 .ff-cost__items { flex: 1; min-height: 0; overflow: auto; padding: var(--ff-space-2); display: flex; flex-direction: column; gap: var(--ff-space-2); }
 .ff-cost__item {

@@ -17,6 +17,7 @@ const pickFileBtn = document.getElementById('pick-file');
 const dropEl = document.getElementById('drop');
 
 if (stageEl === null) throw new Error('导出宿主壳缺少 #stage 挂载点');
+const stage: HTMLElement = stageEl;
 
 let current: BootRuntimeHandle | null = null;
 let bootSeq = 0; // 防止旧包晚到覆盖新包
@@ -37,7 +38,7 @@ async function bootFromPackJson(packJson: string, label: string): Promise<void> 
   disposeCurrent();
   setStatus(`正在启动资源包（${label}）……`);
   try {
-    const handle = await bootRuntimePack(packJson, stageEl);
+    const handle = await bootRuntimePack(packJson, stage);
     if (seq !== bootSeq) {
       handle.dispose(); // 已被更新的一次选择取代
       return;

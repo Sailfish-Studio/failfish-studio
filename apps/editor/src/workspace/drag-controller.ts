@@ -848,13 +848,14 @@ function finishDrag(): void {
     return;
   }
   try {
+    const drop = { x: screenToWorkspaceX(state.pointerX), y: screenToWorkspaceY(state.pointerY) };
     if (info.source === 'existing' && state.overTrash) {
       commitRemoveBlock(nodeId, info);
     } else if (state.target !== null) {
       if (info.source === 'palette') {
-        commitPaletteDrop(nodeId, info, state.target);
+        commitPaletteDrop(nodeId, info, state.target, drop);
       } else {
-        commitExistingDrop(nodeId, info, state.target);
+        commitExistingDrop(nodeId, info, state.target, drop);
       }
     }
     // target === null：拖到工作区外（非调色板）→ 不提交（什么都不发生）
@@ -873,14 +874,19 @@ function commitRemoveBlock(nodeId: string, info: DragInfo): void {
   });
 }
 
-function commitPaletteDrop(nodeId: string, info: DragInfo, target: DropTarget): void {
+function commitPaletteDrop(
+  nodeId: string,
+  info: DragInfo,
+  target: DropTarget,
+  drop: { x: number; y: number },
+): void {
   if (target.kind === 'trash') return;
   projectActions.apply('拖入积木', (d) => {
     const block = createBlockFromDef(info.def, d);
     if (target.kind === 'workspace') {
       addBlock(d, nodeId, block, null, target.x, target.y);
     } else if (target.kind === 'above') {
-      const scriptId = addBlock(d, nodeId, block, null, target.x, target.y);
+      const scriptId = addBlock(d, nodeId, block, null, drop.x, drop.y);
       const script = findScript(d, nodeId, scriptId);
       if (script !== undefined && script.top !== null) {
         connectNext(d, nodeId, scriptId, chainTail(script, script.top), target.scriptId);
@@ -891,7 +897,12 @@ function commitPaletteDrop(nodeId: string, info: DragInfo, target: DropTarget): 
   });
 }
 
-function commitExistingDrop(nodeId: string, info: DragInfo, target: DropTarget): void {
+function commitExistingDrop(
+  nodeId: string,
+  info: DragInfo,
+  target: DropTarget,
+  drop: { x: number; y: number },
+): void {
   const originScriptId = info.originScriptId;
   const originBlockId = info.originBlockId;
   if (originScriptId === null || originBlockId === null) return;
@@ -905,22 +916,22 @@ function commitExistingDrop(nodeId: string, info: DragInfo, target: DropTarget):
         detachBlockChain(d, nodeId, originScriptId, originBlockId, target.x, target.y);
         break;
       case 'next': {
-        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, target.x, target.y);
+        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, drop.x, drop.y);
         connectNext(d, nodeId, target.scriptId, target.blockId, sid);
         break;
       }
       case 'branch': {
-        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, target.x, target.y);
+        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, drop.x, drop.y);
         connectBranch(d, nodeId, target.scriptId, target.blockId, target.branchIndex, sid);
         break;
       }
       case 'input': {
-        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, target.x, target.y);
+        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, drop.x, drop.y);
         setInput(d, nodeId, target.scriptId, target.blockId, target.input, sid);
         break;
       }
       case 'above': {
-        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, target.x, target.y);
+        const sid = detachBlockChain(d, nodeId, originScriptId, originBlockId, drop.x, drop.y);
         const script = findScript(d, nodeId, sid);
         if (script !== undefined && script.top !== null) {
           connectNext(d, nodeId, sid, chainTail(script, script.top), target.scriptId);

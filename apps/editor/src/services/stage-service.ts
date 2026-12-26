@@ -20,7 +20,7 @@ export interface StageService {
   setShowGrid(visible: boolean): void;
   readonly showGrid: boolean;
   /** 舞台世界坐标下的指针状态（中心原点，+y 向上） */
-  readonly pointer: Readonly<PointerState>;
+  readonly pointer: PointerState;
   /** 最近一次按下命中的目标 id（本体=节点 id；克隆=克隆目标 id） */
   lastHitTargetId: string | null;
   subscribe(listener: () => void): () => void;

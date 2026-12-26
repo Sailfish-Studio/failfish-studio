@@ -9,19 +9,50 @@
  * app 层统一注册表因此以 services/hub.ts 的单例为准。
  */
 import type { LoadableModule } from '@failfish-studio/core';
-import { syncCommandContributions } from '@failfish-studio/editor';
+import { syncCommandContributions, commandRegistry, useProjectStore, useUiStore } from '@failfish-studio/editor';
 import { registerLibrary as register2dEssentials } from '@failfish-studio/lib-2d-essentials';
 import { registerLibrary as registerMath } from '@failfish-studio/lib-math';
+import { registerPanelComponent } from '@failfish-studio/ui';
 import { getHub } from '../services/hub';
 
 /**
  * 懒加载入口映射（静态 import() 保持 Vite 可分析，按需分包）。
  * module-* 为可选模块：加载失败只影响自身（ModuleRegistry.load 全捕获）。
+ *
+ * 每个入口在模块 register() 之外补调 registerUi()：可选模块自带的 .tsx 面板
+ * 经 apps 注入 ModuleUiContext（editor 公开 hooks + 命令中心）注册进面板宿主。
  */
+const MODULE_UI_CONTEXT = {
+  useProjectStore,
+  useUiStore,
+  commandRegistry,
+} as const;
+
+function withModuleUi(id: string, load: () => Promise<LoadableModule>): () => Promise<LoadableModule> {
+  return async () => {
+    const mod = await load();
+    const originalRegister = mod.register;
+    const registerUi = (mod as { registerUi?: (register: typeof registerPanelComponent, ctx: unknown) => void }).registerUi;
+    if (!registerUi || !originalRegister) return mod;
+    return {
+      ...mod,
+      async register(ctx) {
+        await originalRegister(ctx);
+        try {
+          registerUi(registerPanelComponent, MODULE_UI_CONTEXT);
+        } catch (err) {
+          // 面板注册失败只影响该模块自身 UI，不拖垮加载
+          console.error(`[boot] 模块 ${id} 面板注册失败（已隔离）`, err);
+        }
+      },
+    };
+  };
+}
+
 const LAZY_ENTRIES: Readonly<Record<string, () => Promise<LoadableModule>>> = {
-  'module-3d': () => import('@failfish-studio/module-3d'),
-  'module-shaders': () => import('@failfish-studio/module-shaders'),
-  'module-animation': () => import('@failfish-studio/module-animation'),
+  'module-3d': withModuleUi('module-3d', () => import('@failfish-studio/module-3d')),
+  'module-shaders': withModuleUi('module-shaders', () => import('@failfish-studio/module-shaders')),
+  'module-animation': withModuleUi('module-animation', () => import('@failfish-studio/module-animation')),
 };
 
 let booted = false;
