@@ -85,7 +85,7 @@ export function AnimationPanel(): ReactNode {
     const canvas = previewCanvasRef.current;
     const skeleton = dataRef.current;
     const clipCurrent = clipRef.current;
-    if (canvas === null || skeleton === null || clipCurrent === undefined) return;
+    if (canvas === null || skeleton === null || clipCurrent === null || clipCurrent === undefined) return;
     const cssW = canvas.clientWidth;
     const cssH = canvas.clientHeight;
     if (cssW <= 0 || cssH <= 0) return;
@@ -558,8 +558,13 @@ export function AnimationPanel(): ReactNode {
                 const target = d.clips.find((c) => c.id === clip?.id);
                 if (target === undefined) return;
                 if (field === 'name') target.name = String(value);
-                else if (field === 'durationMs') target.durationMs = Math.max(1, Math.round(value as number));
-                else if (field === 'loop') target.loop = value as boolean;
+                else if (field === 'durationMs') {
+                  // 缩短时长时夹取越界关键帧，保持数据自洽
+                  target.durationMs = Math.max(1, Math.round(value as number));
+                  for (const track of target.tracks) {
+                    for (const k of track.keys) k.t = Math.min(k.t, target.durationMs);
+                  }
+                } else if (field === 'loop') target.loop = value as boolean;
               });
             }}
           />
@@ -652,7 +657,9 @@ interface DraftMutate {
 function StateMachineEditor({ data, onEdit }: { data: SkeletonData | null; onEdit: DraftMutate }): ReactNode {
   const [openStateId, setOpenStateId] = useState<string | null>(null);
   if (data === null) return null;
-  const open = (stateId: string) => (openStateId === stateId ? null : stateId);
+  const toggle = (stateId: string): void => {
+    setOpenStateId(openStateId === stateId ? null : stateId);
+  };
   return (
     <section className="ff-anim__section">
       <div className="ff-anim__row">
@@ -663,12 +670,11 @@ function StateMachineEditor({ data, onEdit }: { data: SkeletonData | null; onEdi
           size="sm"
           onClick={() => {
             const stateId = makeStateId();
-            const clipId = data.clips[0]?.id ?? '';
             onEdit('新建动画状态', (d) => {
               d.states.push({
                 id: stateId,
                 name: `状态${d.states.length + 1}`,
-                clipId: d.clips[0]?.id ?? clipId,
+                clipId: d.clips[0]?.id ?? '',
                 speed: 1,
                 transitions: [],
               });
@@ -695,7 +701,7 @@ function StateMachineEditor({ data, onEdit }: { data: SkeletonData | null; onEdi
             state={state}
             data={data}
             expanded={openStateId === state.id}
-            onToggle={() => setOpenStateId(open(state.id))}
+            onToggle={() => toggle(state.id)}
             onEdit={onEdit}
           />
         ))}

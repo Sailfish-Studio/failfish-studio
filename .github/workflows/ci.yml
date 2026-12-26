@@ -27,10 +27,37 @@ jobs:
       - name: 构建（Vite 8 / Rolldown）
         run: bun run build
 
-      - name: 单元与集成测试（Vitest）
+      - name: 单元与集成测试（Vitest，含类库装载冒烟：registerBuiltinLibrary / register / pending 恢复）
         run: bun run test
 
       - name: 体积预算门禁
         run: bun scripts/perf-budget.ts
 
       # Rust/WASM 阶段（第二阶段）后追加：wasm 构建门禁 jobs.wasm
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: 安装依赖
+        run: bun install --frozen-lockfile
+
+      - name: 安装 Playwright Chromium（含系统依赖）
+        run: bunx playwright install --with-deps chromium
+
+      - name: 类型检查（含 apps/editor/e2e 与 playwright.config.ts）
+        run: bun run typecheck
+
+      - name: 构建（Vite 8 / Rolldown）
+        run: bun run build
+
+      # e2e 前置的类库装载冒烟由 gate job 的 bun run test 覆盖；
+      # 这里构建后用 preview 产物跑真实浏览器冒烟。
+
+      - name: 编辑器 E2E 冒烟（Playwright，preview dist）
+        run: bunx playwright test

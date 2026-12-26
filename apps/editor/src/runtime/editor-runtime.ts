@@ -59,7 +59,7 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
   disposeRuntime();
   const hub = getHub();
   const vm = new VirtualMachine({ classRegistry: hub.blockClasses });
-  const stageService = createStageService();
+  const stageService = createStageService(getDoc);
   const initialDoc = getDoc();
   if (initialDoc !== null) vm.loadDoc(initialDoc);
 
@@ -91,14 +91,74 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
   const input = new InputTracker();
   attachInput(input, canvas, vm, scene, stageService, getDoc);
 
-  // 服务注入：类库积木经 vm.services.get('audio' / 'stage') 访问，缺失即 no-op
+  // 服务注入：类库积木经 vm.services.get('audio' / 'stage') 访问，缺失即 no-op。
+  // audio 契约 = lib-2d-essentials 的 AudioService：play(资源名或 id) → {stop, done}
+  let masterVolume = 100;
+  const audioAssetBytes = (key: string): Uint8Array | undefined => {
+    const doc = getDoc();
+    for (const entry of Object.values(doc?.assets ?? {})) {
+      if (entry.kind === 'audio' && (entry.name === key || entry.id === key)) {
+        return entry.data;
+      }
+    }
+    return undefined;
+  };
   vm.services.set('audio', {
-    play: (bytes: Uint8Array | ArrayBuffer, opts?: { assetId?: string; volume?: number; loop?: boolean }) =>
-      audio.play(toArrayBuffer(bytes), opts),
-    beep: (freq?: number, ms?: number) => audio.beep(freq, ms),
+    play: (key: string, opts?: { loop?: boolean }) => {
+      const bytes = audioAssetBytes(key);
+      if (bytes === undefined) return null;
+      const v = audio.play(toArrayBuffer(bytes), { assetId: key, loop: opts?.loop, volume: masterVolume / 100 });
+      return { stop: () => v.stop(), done: v.done };
+    },
     stopAll: () => audio.stopAll(),
+    setVolume: (v: number) => {
+      masterVolume = Math.min(Math.max(v, 0), 100);
+    },
+    volume: () => masterVolume,
   });
   vm.services.set('stage', stageService);
+
+  // 动画服务：仅在 module-animation 已装载时挂接（保持懒加载语义；模块加载事件补挂）
+  let animationDetach: (() => void) | null = null;
+  const attachAnimation = (): void => {
+    if (animationDetach !== null) return;
+    void import('@failfish-studio/module-animation')
+      .then((mod) => {
+        if (animationDetach !== null) return;
+        const svc = new mod.AnimationService();
+        const doc = getDoc();
+        if (doc !== null) svc.loadDoc(doc);
+        svc.setVarProbe((name) => {
+          const d = getDoc();
+          const v = d?.variables.find((x) => x.name === name);
+          if (v === undefined) return undefined;
+          const value = vm.getVarValue(v.id) ?? v.value;
+          return typeof value === 'number' ? value : Number(value);
+        });
+        vm.services.set('animation', svc);
+        let last = performance.now();
+        const off =
+          typeof scene.onFrame === 'function'
+            ? scene.onFrame(() => {
+                const now = performance.now();
+                svc.tick(now - last);
+                last = now;
+              })
+            : null;
+        animationDetach = () => {
+          off?.();
+          vm.services.delete('animation');
+          animationDetach = null;
+        };
+      })
+      .catch(() => {
+        // 模块不可用（未安装/加载失败）：动画积木走各自的安全 no-op
+      });
+  };
+  if (hub.modules.state('module-animation') === 'loaded') attachAnimation();
+  const offModuleLoaded = hub.modules.bus.on('module:loaded', ({ id }) => {
+    if (id === 'module-animation') attachAnimation();
+  });
 
   const handle: RuntimeHandle = {
     vm,
@@ -117,6 +177,11 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
       debuggerService.bind({ vm }, getDoc);
       vm.greenFlag();
       scene.start();
+      // 动画资产随启动刷新（工程文档可能在停止期被编辑）
+      if (doc !== null && vm.services.has('animation')) {
+        const svc = vm.services.get('animation') as { loadDoc?: (d: ProjectDoc) => void };
+        svc.loadDoc?.(doc);
+      }
     },
     stop() {
       vm.stopAll();
@@ -128,6 +193,8 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
       this.start();
     },
     dispose() {
+      offModuleLoaded();
+      animationDetach?.();
       scene.dispose();
       audio.dispose();
       input.detach();

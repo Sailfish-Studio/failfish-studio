@@ -11,6 +11,7 @@ import { IconButton, StageFrame } from '@failfish-studio/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { attachRuntimeCanvas, disposeRuntime, getRuntime, initRuntime } from '../runtime/editor-runtime';
+import { getHub } from '../services/hub';
 
 export function StagePanel(): ReactNode {
   const doc = useProjectStore((s) => s.doc);
@@ -44,8 +45,26 @@ export function StagePanel(): ReactNode {
       fpsRef.current = now;
       setFps(stats.fps);
     });
+    // 后处理链（module-shaders 装载后可用）：每帧末对舞台画布跑用户 shader 全屏 pass；
+    // 模块未装载/编译失败一律直绘回退（attachPostPipeline 内部全捕获）。
+    let detachPost: (() => void) | null = null;
+    void import('@failfish-studio/module-shaders')
+      .then((mod) => {
+        if (getRuntime() !== handle) return; // 运行时已被重建
+        const hub = getHub();
+        if (hub.modules.state('module-shaders') !== 'loaded') return;
+        detachPost = mod.attachPostPipeline(
+          { scene: handle.scene },
+          () => canvasRef.current,
+          (key) => useProjectStore.getState().doc?.shaders[key] ?? null,
+        );
+      })
+      .catch(() => {
+        // module-shaders 不可用：后处理缺省，不影响 2D 渲染
+      });
     return () => {
       off();
+      detachPost?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);

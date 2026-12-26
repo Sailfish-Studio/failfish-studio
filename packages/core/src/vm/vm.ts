@@ -108,6 +108,11 @@ export class VirtualMachine implements VMFacade, SequencerHost, TargetHost {
     return this.doc?.variables.find((v) => v.id === id)?.value ?? 0;
   }
 
+  /** 运行时全局变量读取（宿主侧服务——动画状态机条件等——用；未初始化返回 undefined） */
+  getVarValue(id: string): Value | undefined {
+    return this.globalVars.get(id);
+  }
+
   targets(): readonly TargetApi[] {
     return [...this.baseTargets.values(), ...this.clones];
   }

@@ -14,6 +14,8 @@ export interface AudioHandle {
   stop(): void;
   /** 设置音量 0..1（未开始播放时缓存，开始后生效于 GainNode） */
   setVolume(v: number): void;
+  /** 播放自然结束或被停止后兑现（「播放直到结束」积木用） */
+  readonly done: Promise<void>;
 }
 
 export interface PlayOptions {
@@ -67,10 +69,23 @@ export class AudioEngine {
         this.active.delete(voice);
       },
     };
+    let resolveDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    const voice2: ActiveVoice = {
+      stop: (): void => {
+        voice.stop();
+        resolveDone();
+      },
+    };
     const start = (buffer: AudioBuffer): void => {
       if (state.stopped) return;
       const ctx = this.ensureContext();
-      if (ctx === null) return;
+      if (ctx === null) {
+        resolveDone();
+        return;
+      }
       if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
       const gain = ctx.createGain();
       gain.gain.value = state.volume;
@@ -79,11 +94,12 @@ export class AudioEngine {
       source.loop = opts.loop ?? false;
       source.connect(gain).connect(ctx.destination);
       source.onended = () => {
-        this.active.delete(voice);
+        this.active.delete(voice2);
+        resolveDone();
       };
       state.gain = gain;
       state.source = source;
-      this.active.add(voice);
+      this.active.add(voice2);
       source.start();
     };
 
@@ -96,16 +112,18 @@ export class AudioEngine {
           if (buffer !== null) start(buffer);
         })
         .catch(() => {
-          // 解码失败只影响该音频，静默
+          // 解码失败只影响该音频，静默；done 兑现以免「播放直到结束」永挂
+          resolveDone();
         });
     }
 
     return {
-      stop: voice.stop,
+      stop: voice2.stop,
       setVolume: (v: number): void => {
         state.volume = clamp01(v);
         if (state.gain !== null) state.gain.gain.value = state.volume;
       },
+      done,
     };
   }
 
@@ -113,6 +131,10 @@ export class AudioEngine {
   beep(freq = 440, ms = 200): AudioHandle {
     const state = { gain: null as GainNode | null, stopped: false, volume: 0.5 };
     let voice: ActiveVoice = { stop: (): void => {} };
+    let resolveDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
     const ctx = this.ensureContext();
     if (ctx !== null) {
       if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
@@ -130,6 +152,7 @@ export class AudioEngine {
       osc.connect(gain).connect(ctx.destination);
       osc.onended = () => {
         this.active.delete(voice);
+        resolveDone();
       };
       voice = {
         stop: (): void => {
@@ -141,12 +164,14 @@ export class AudioEngine {
             // 已结束：忽略
           }
           this.active.delete(voice);
+          resolveDone();
         },
       };
       this.active.add(voice);
       osc.start(t);
       osc.stop(t + dur + 0.02);
       state.gain = gain;
+      resolveDone();
     }
     return {
       stop: voice.stop,
@@ -154,6 +179,7 @@ export class AudioEngine {
         state.volume = clamp01(v);
         if (state.gain !== null) state.gain.gain.value = state.volume;
       },
+      done,
     };
   }
 

@@ -40,9 +40,9 @@ export interface ModuleUiStore {
   getState(): ModuleUiStoreState;
 }
 
-/** 命令中心最小面：按 id 触发命令（编辑器命令贡献的运行入口） */
+/** 命令中心最小面：与 editor commandRegistry.execute 同形（异常由实现方转 toast） */
 export interface ModuleCommandRegistry {
-  run(commandId: string): void | Promise<void>;
+  execute(id: string, arg?: unknown): void | Promise<void>;
 }
 
 export interface ModuleUiContext {
