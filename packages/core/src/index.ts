@@ -2,6 +2,7 @@
 export * from './events/event-bus';
 export * from './registry/manifest';
 export * from './registry/module-registry';
+export * from './registry/hub';
 export * from './blocks/types';
 export * from './blocks/registry';
 export * from './project/ids';
