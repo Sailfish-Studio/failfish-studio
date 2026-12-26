@@ -1,1 +1,9 @@
-export {};
+/** @failfish-studio/core 公共入口（包外唯一可见面） */
+export * from './events/event-bus';
+export * from './registry/manifest';
+export * from './registry/module-registry';
+export * from './blocks/types';
+export * from './blocks/registry';
+export * from './project/ids';
+export * from './project/model';
+export * from './project/mutations';
