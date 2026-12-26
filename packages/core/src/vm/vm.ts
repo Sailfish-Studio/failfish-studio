@@ -65,6 +65,8 @@ export class VirtualMachine implements VMFacade, SequencerHost, TargetHost {
   readonly metrics: VMMetrics;
 
   readonly classRegistry: BlockClassRegistry;
+  /** 引擎/编辑器注入的服务定位器（音频、舞台控制等）；类库经 ctx.vm.services.get() 访问，缺失即 no-op */
+  readonly services = new Map<string, unknown>();
   private doc: ProjectDoc | null = null;
   private baseTargets = new Map<string, RuntimeTarget>();
   private clones: RuntimeTarget[] = [];
@@ -83,6 +85,15 @@ export class VirtualMachine implements VMFacade, SequencerHost, TargetHost {
   constructor(opts: VirtualMachineOptions) {
     this.classRegistry = opts.classRegistry;
     this.metrics = { threadsAlive: 0, lastStepMs: 0, blockTimes: new Map() };
+  }
+
+  /** 舞台尺寸（类库「碰到边缘就反弹」等需要；loadDoc 时更新） */
+  get stageWidth(): number { return this.doc?.settings.stageWidth ?? 480; }
+  get stageHeight(): number { return this.doc?.settings.stageHeight ?? 360; }
+
+  /** 类型化服务读取（音频/舞台/自定义桥），无服务时返回 undefined */
+  getService<T>(key: string): T | undefined {
+    return this.services.get(key) as T | undefined;
   }
 
   // ---------- VMFacade ----------
