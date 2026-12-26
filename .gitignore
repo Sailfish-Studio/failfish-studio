@@ -9,3 +9,4 @@ coverage/
 .env
 .env.*
 bun.lock.bak
+core
