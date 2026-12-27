@@ -4,7 +4,7 @@
  * 内置 GLSL 语法静态检查（字符串包含断言）、shader/material CRUD、post: 桥约定、
  * register/dispose 贡献增删。
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RegistryHub, createEmptyProjectDoc } from '@failfish-studio/core';
 import {
   applyMaterialToMeshColor,
@@ -37,6 +37,17 @@ import { BUILTIN_SHADERS } from '../src/builtin';
 import { createDefaultShader, duplicateShader } from '../src/shader-asset';
 import { dispose, register } from '../src/register';
 import { hashSource, PipelineCache, detectWebGPU } from '../src/compile/wgsl';
+import {
+  getGpuDeviceState,
+  initGpuDevice,
+  isWgslCompilable,
+  resetGpuDeviceForTest,
+  retryGpuDevice,
+  subscribeGpuDevice,
+  wgslDegradedNotice,
+  type GpuDeviceState,
+  type PanelGpuDevice,
+} from '../src/panel/gpu-device';
 
 describe('parseGlslErrors', () => {
   it('解析 ERROR: <id>:<line>[:<col>] 行列', () => {
@@ -326,5 +337,164 @@ describe('register / dispose', () => {
     expect(hub.blockClasses.classExists('ff.shader')).toBe(false);
     expect(hub.modules.getContributions('panel').length).toBe(0);
     expect(hub.modules.state('module-shaders')).toBe('unloaded');
+  });
+});
+
+// ---------- GPUDevice 单例服务（panel/gpu-device.ts，mock navigator.gpu） ----------
+
+describe('GPUDevice 单例服务', () => {
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  /** 替换全局 navigator（gpu 传 undefined = navigator 存在但无 WebGPU）。 */
+  function mockNavigatorGpu(gpu: unknown): void {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: gpu === undefined ? {} : { gpu },
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  function restoreNavigator(): void {
+    if (navigatorDescriptor !== undefined) {
+      Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
+
+  function makeDevice(lost?: Promise<unknown>): PanelGpuDevice {
+    return {
+      // 结构面 mock：createShaderModule 返回 compilationInfo 可用的最小模块
+      createShaderModule: (d: { code: string }) => ({
+        label: d.code.slice(0, 8),
+        compilationInfo: async () => ({ messages: [] }),
+      }),
+      lost,
+    };
+  }
+
+  function makeLost(): { promise: Promise<unknown>; resolve(reason: unknown): void } {
+    let resolve!: (reason: unknown) => void;
+    const promise = new Promise((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  const mockGpuSuccess = (device: PanelGpuDevice): void => {
+    mockNavigatorGpu({ requestAdapter: async () => ({ requestDevice: async () => device }) });
+  };
+  const mockGpuAdapterNull = (): void => {
+    mockNavigatorGpu({ requestAdapter: async () => null });
+  };
+  const mockGpuThrows = (): void => {
+    mockNavigatorGpu({
+      requestAdapter: async () => {
+        throw new Error('适配器请求失败');
+      },
+    });
+  };
+  const mockGpuNoRequestAdapter = (): void => {
+    mockNavigatorGpu({}); // navigator.gpu 存在但结构非法
+  };
+
+  beforeEach(() => {
+    resetGpuDeviceForTest();
+  });
+  afterEach(() => {
+    restoreNavigator();
+    resetGpuDeviceForTest();
+  });
+
+  it('成功：idle → requesting → ready，幂等复用同一设备（模块级单例）', async () => {
+    const device = makeDevice();
+    mockGpuSuccess(device);
+    expect(getGpuDeviceState().status).toBe('idle');
+    const first = await initGpuDevice();
+    expect(first.status).toBe('ready');
+    expect(first.status === 'ready' && first.device).toBe(device);
+    expect(isWgslCompilable(first)).toBe(true);
+    expect(wgslDegradedNotice(first)).toBeNull();
+    // 再次 init：直接复用单例（不重新请求 adapter）
+    const again = await initGpuDevice();
+    expect(again.status === 'ready' && again.device).toBe(device);
+  });
+
+  it('adapter 为 null / 抛错 / 结构非法 → failed（可重试），文案含「初始化失败」', async () => {
+    mockGpuAdapterNull();
+    const failed = await initGpuDevice();
+    expect(failed.status).toBe('failed');
+    expect(isWgslCompilable(failed)).toBe(false);
+    expect(wgslDegradedNotice(failed)).toBe('WebGPU 设备初始化失败，WGSL 仅保存不编译');
+
+    mockGpuThrows();
+    expect((await retryGpuDevice()).status).toBe('failed');
+
+    mockGpuNoRequestAdapter();
+    expect((await retryGpuDevice()).status).toBe('failed');
+
+    // 重试成功 → ready
+    const device = makeDevice();
+    mockGpuSuccess(device);
+    const recovered = await retryGpuDevice();
+    expect(recovered.status).toBe('ready');
+    expect(recovered.status === 'ready' && recovered.device).toBe(device);
+  });
+
+  it('设备丢失（lost 结算）→ 清空单例 → lost，可重试拿到新设备', async () => {
+    const lost = makeLost();
+    mockGpuSuccess(makeDevice(lost.promise));
+    const ready = await initGpuDevice();
+    expect(ready.status).toBe('ready');
+    lost.resolve({ reason: 'destroyed' });
+    await lost.promise; // lost 结算微任务：服务监听先于测试注册，await 后状态已转移
+    const lostState = getGpuDeviceState();
+    expect(lostState.status).toBe('lost');
+    expect(isWgslCompilable(lostState)).toBe(false);
+    expect(wgslDegradedNotice(lostState)).toBe('WebGPU 设备已丢失，WGSL 仅保存不编译');
+    // 重试 → 新设备就绪
+    const next = makeDevice();
+    mockGpuSuccess(next);
+    const recovered = await retryGpuDevice();
+    expect(recovered.status === 'ready');
+    expect(recovered.status === 'ready' && recovered.device).toBe(next);
+  });
+
+  it('状态变化通知订阅方（面板 lost / failed 提示依赖）', async () => {
+    const events: string[] = [];
+    const unsubscribe = subscribeGpuDevice(() => events.push(getGpuDeviceState().status));
+    const lost = makeLost();
+    mockGpuSuccess(makeDevice(lost.promise));
+    await initGpuDevice();
+    lost.resolve('gone');
+    await lost.promise;
+    unsubscribe();
+    expect(events).toEqual(['requesting', 'ready', 'lost']);
+  });
+
+  it('浏览器不支持 WebGPU（无 navigator.gpu）→ unsupported，重试仍 unsupported', async () => {
+    mockNavigatorGpu(undefined);
+    const unsupported = await initGpuDevice();
+    expect(unsupported.status).toBe('unsupported');
+    expect(isWgslCompilable(unsupported)).toBe(false);
+    expect(wgslDegradedNotice(unsupported)).toBe('浏览器不支持 WebGPU：WGSL 仅保存不编译');
+    expect(detectWebGPU()).toBe(false);
+    expect((await retryGpuDevice()).status).toBe('unsupported');
+  });
+
+  it('无设备时编译按钮走仅保存路径：所有非 ready 态 isWgslCompilable=false 且有降级文案', () => {
+    const notReady: GpuDeviceState[] = [
+      { status: 'idle' },
+      { status: 'requesting' },
+      { status: 'unsupported' },
+      { status: 'failed' },
+      { status: 'lost' },
+    ];
+    for (const state of notReady) {
+      expect(isWgslCompilable(state)).toBe(false);
+      expect(wgslDegradedNotice(state)).not.toBeNull();
+    }
+    expect(isWgslCompilable({ status: 'ready', device: makeDevice() })).toBe(true);
+    expect(wgslDegradedNotice({ status: 'ready', device: makeDevice() })).toBeNull();
   });
 });

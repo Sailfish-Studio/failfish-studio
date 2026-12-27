@@ -6,7 +6,7 @@
  * - 世界变换 = 父骨骼世界变换 ∘ L（父骨先算，拓扑序遍历）
  * - 骨架中多根骨骼的父级为 null 时，第一根 null 父骨骼作为「根骨」驱动对象级变换
  */
-import type { AnimationClip, SkeletonData } from './model';
+import type { AnimationClip, SkeletonData, SkeletonPartOffset } from './model';
 import { sampleTrack } from './easing';
 
 /** 单骨骼姿态（局部 = 静态骨架默认 + 关键帧偏移；世界 = 层级复合） */
@@ -133,4 +133,45 @@ export function blendPose(a: readonly BonePose[], b: readonly BonePose[], w: num
 /** 找根骨（第一根 parentId 为 null 的骨骼；无则首骨）——驱动对象级变换用 */
 export function rootPoseOf(poses: readonly BonePose[]): BonePose | undefined {
   return poses[0];
+}
+
+// ---------- 静态默认位姿（v2 蒙皮：静止也要能显示部件） ----------
+
+/** 静态默认位姿：骨架默认变换的层级复合（无片段偏移）。 */
+export function defaultPoseOf(skeleton: SkeletonData): BonePose[] {
+  // 空轨道片段 = 零偏移采样，等价于纯默认骨架复合
+  return poseAt(skeleton, { id: '', name: '', durationMs: 1, loop: false, tracks: [] }, 0);
+}
+
+/** boneId → BonePose 的默认位姿表（part provider 的静止回退）。 */
+export function defaultPoseMapOf(skeleton: SkeletonData): Map<string, BonePose> {
+  return new Map(defaultPoseOf(skeleton).map((p) => [p.boneId, p]));
+}
+
+// ---------- 部件世界变换（v2 蒙皮） ----------
+
+/** 部件世界变换：与 RenderNodePart 的变换字段同形（世界坐标） */
+export interface PartWorldTransform {
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+/**
+ * 部件世界变换 = 骨骼世界位姿 ∘ 部件局部偏移：
+ * 平移按骨骼世界旋转/缩放变换后叠加、旋转相加、缩放连乘（与骨骼层级复合同款公式）。
+ */
+export function partWorldTransform(pose: BonePose, offset: SkeletonPartOffset): PartWorldTransform {
+  const rad = pose.worldRotation * DEG2RAD;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    x: pose.worldX + cos * offset.x * pose.worldScaleX - sin * offset.y * pose.worldScaleY,
+    y: pose.worldY + sin * offset.x * pose.worldScaleX + cos * offset.y * pose.worldScaleY,
+    rotation: pose.worldRotation + offset.rotation,
+    scaleX: pose.worldScaleX * offset.scaleX,
+    scaleY: pose.worldScaleY * offset.scaleY,
+  };
 }

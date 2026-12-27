@@ -9,13 +9,15 @@
  * 5. 节点按 zIndex 稳定排序绘制：相机变换 → 视口外包围盒剔除 → 平移/旋转/缩放 →
  *    shape 路径（rect/ellipse/triangle/star 五角）或位图（按 size 百分比缩放）；
  *    位图未就绪且无参数化造型时画淡虚线框占位。
+ *    蒙皮多部件节点（RenderNode.parts 非空）：逐部件按世界坐标绘制（部件顺序即
+ *    绘制顺序，有效 alpha = 对象 alpha × 部件 alpha），跳过对象自身造型。
  * 6. 画中画：主画布右下 200x150 inset（save/clip/translate/scale）逐个渲染 pip 帧，带描边。
  * 7. 覆盖层（说/想气泡）：锚点经主摄像机换算到屏幕，气泡以固定屏幕尺寸绘制（不随摄像机缩放）。
  */
 import type { ShapeSpec } from '@failfish-studio/core';
 import { Camera2D, type CameraView2D } from '../camera/camera-2d';
 import { UI_OVERLAY_VIEW } from '../camera/camera-manager';
-import type { Context2D, Point2, RenderFrame, RenderNode, RenderOverlay, SceneRenderer } from './renderer';
+import type { Context2D, Point2, RenderFrame, RenderNode, RenderNodePart, RenderOverlay, SceneRenderer } from './renderer';
 
 const DEG2RAD = Math.PI / 180;
 const PIP_W = 200;
@@ -212,8 +214,9 @@ export class CanvasRenderer2D implements SceneRenderer {
     c.restore();
   }
 
-  /** 简单包围盒剔除：节点包围圆换算到屏幕空间后与视口求交。 */
+  /** 简单包围盒剔除：节点包围圆换算到屏幕空间后与视口求交；部件节点按部件包围（可散布在对象变换之外）。 */
   private cullNode(node: RenderNode, view: CameraView2D): boolean {
+    if (node.parts !== undefined && node.parts.length > 0) return this.cullPartsNode(node, view);
     const effSx = Math.abs((node.scaleX * node.size) / 100);
     const effSy = Math.abs((node.scaleY * node.size) / 100);
     const radius = 0.5 * Math.hypot(node.width * effSx, node.height * effSy);
@@ -223,9 +226,30 @@ export class CanvasRenderer2D implements SceneRenderer {
     return center.x < -screenR || center.x > this.width + screenR || center.y < -screenR || center.y > this.height + screenR;
   }
 
+  /** 部件包围剔除：任一部件与视口相交即不剔除（全部在视口外才剔除）。 */
+  private cullPartsNode(node: RenderNode, view: CameraView2D): boolean {
+    const zoom = view.zoom > 0 ? view.zoom : 1;
+    for (const part of node.parts!) {
+      const w = part.bitmap?.w ?? part.width ?? 0;
+      const h = part.bitmap?.h ?? part.height ?? 0;
+      const radius = 0.5 * Math.hypot(w * Math.abs(part.scaleX), h * Math.abs(part.scaleY));
+      const center = Camera2D.worldToScreen(view, this.width, this.height, { x: part.x, y: part.y });
+      const screenR = radius * zoom;
+      const off =
+        center.x < -screenR || center.x > this.width + screenR || center.y < -screenR || center.y > this.height + screenR;
+      if (!off) return false;
+    }
+    return true;
+  }
+
   private drawNode(node: RenderNode): void {
     const c = this.ctx;
     if (c === null) return;
+    // 蒙皮多部件：逐部件绘制（部件顺序即绘制顺序），跳过对象自身造型
+    if (node.parts !== undefined && node.parts.length > 0) {
+      this.drawCalls += drawNodePartsTo(c, node);
+      return;
+    }
     c.save();
     c.translate(node.worldX, node.worldY);
     c.rotate(node.rotation * DEG2RAD);
@@ -255,54 +279,7 @@ export class CanvasRenderer2D implements SceneRenderer {
   private drawShape(shape: ShapeSpec, w: number, h: number): void {
     const c = this.ctx;
     if (c === null) return;
-    this.shapePath(shape, w, h);
-    c.fillStyle = shape.fill;
-    c.fill();
-    if (shape.stroke !== undefined && shape.strokeWidth !== undefined && shape.strokeWidth > 0) {
-      c.lineWidth = shape.strokeWidth;
-      c.strokeStyle = shape.stroke;
-      c.stroke();
-    }
-  }
-
-  /** 造型路径（本地坐标：中心原点，+y 向上——因为已在相机变换的翻转空间内）。 */
-  private shapePath(shape: ShapeSpec, w: number, h: number): void {
-    const c = this.ctx;
-    if (c === null) return;
-    const hw = w / 2;
-    const hh = h / 2;
-    switch (shape.kind) {
-      case 'rect':
-        c.beginPath();
-        c.rect(-hw, -hh, w, h);
-        break;
-      case 'ellipse':
-        c.beginPath();
-        c.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
-        break;
-      case 'triangle':
-        c.beginPath();
-        c.moveTo(0, hh);
-        c.lineTo(-hw, -hh);
-        c.lineTo(hw, -hh);
-        c.closePath();
-        break;
-      case 'star': {
-        const outer = Math.min(hw, hh);
-        const inner = outer * 0.382; // 正五角星内接比
-        c.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const ang = Math.PI / 2 + (i * Math.PI) / 5; // 从正上方起笔
-          const r = i % 2 === 0 ? outer : inner;
-          const px = Math.cos(ang) * r;
-          const py = Math.sin(ang) * r;
-          if (i === 0) c.moveTo(px, py);
-          else c.lineTo(px, py);
-        }
-        c.closePath();
-        break;
-      }
-    }
+    drawShapeTo(c, shape, w, h);
   }
 
   // ---------- 画中画 ----------
@@ -485,4 +462,103 @@ export class CanvasRenderer2D implements SceneRenderer {
     c.fillText('3D 模块未启用', this.width / 2, this.height / 2);
     this.drawCalls++;
   }
+}
+
+// ---------- 可测绘制纯函数（节点造型 / 蒙皮部件共用） ----------
+
+/** 参数化造型填充与描边（本地坐标：中心原点）。 */
+function drawShapeTo(c: Context2D, shape: ShapeSpec, w: number, h: number): void {
+  shapePathTo(c, shape, w, h);
+  c.fillStyle = shape.fill;
+  c.fill();
+  if (shape.stroke !== undefined && shape.strokeWidth !== undefined && shape.strokeWidth > 0) {
+    c.lineWidth = shape.strokeWidth;
+    c.strokeStyle = shape.stroke;
+    c.stroke();
+  }
+}
+
+/** 造型路径（本地坐标：中心原点，+y 向上——因为已在相机变换的翻转空间内）。 */
+function shapePathTo(c: Context2D, shape: ShapeSpec, w: number, h: number): void {
+  const hw = w / 2;
+  const hh = h / 2;
+  switch (shape.kind) {
+    case 'rect':
+      c.beginPath();
+      c.rect(-hw, -hh, w, h);
+      break;
+    case 'ellipse':
+      c.beginPath();
+      c.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2);
+      break;
+    case 'triangle':
+      c.beginPath();
+      c.moveTo(0, hh);
+      c.lineTo(-hw, -hh);
+      c.lineTo(hw, -hh);
+      c.closePath();
+      break;
+    case 'star': {
+      const outer = Math.min(hw, hh);
+      const inner = outer * 0.382; // 正五角星内接比
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.PI / 2 + (i * Math.PI) / 5; // 从正上方起笔
+        const r = i % 2 === 0 ? outer : inner;
+        const px = Math.cos(ang) * r;
+        const py = Math.sin(ang) * r;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      break;
+    }
+  }
+}
+
+/**
+ * 蒙皮多部件绘制（导出供测试）：按 parts 数组顺序逐部件绘制（部件顺序即绘制顺序），
+ * 直接使用部件的世界坐标（相机变换空间内，不经对象自身变换）；
+ * 有效透明度 = 对象 alpha × 部件 alpha；位图未就绪且无 shape 时画淡虚线占位框。
+ * 返回本次绘制调用数（parts 为 undefined/空返回 0，调用方应走默认单造型路径）。
+ */
+export function drawNodePartsTo(c: Context2D, node: RenderNode): number {
+  if (node.parts === undefined) return 0;
+  let calls = 0;
+  for (const part of node.parts) {
+    c.save();
+    c.translate(part.x, part.y);
+    c.rotate(part.rotation * DEG2RAD);
+    // 0 缩放做退化保护避免画布矩阵奇异（与对象造型路径同款约定）
+    const sx = part.scaleX === 0 ? 1e-6 : part.scaleX;
+    const sy = part.scaleY === 0 ? 1e-6 : part.scaleY;
+    c.scale(sx, sy);
+    const alpha = Math.min(Math.max(node.alpha * (part.alpha ?? 1), 0), 1);
+    if (alpha < 1) c.globalAlpha = alpha;
+    calls += drawPartCostume(c, part);
+    c.restore();
+  }
+  return calls;
+}
+
+/** 单部件造型：位图 → shape → 淡虚线占位框（尺寸未知则不画）；返回是否产生绘制调用。 */
+function drawPartCostume(c: Context2D, part: RenderNodePart): number {
+  if (part.bitmap !== undefined) {
+    c.drawImage(part.bitmap.source, -part.bitmap.w / 2, -part.bitmap.h / 2, part.bitmap.w, part.bitmap.h);
+    return 1;
+  }
+  const w = part.width ?? 0;
+  const h = part.height ?? 0;
+  if (w <= 0 || h <= 0) return 0;
+  if (part.shape !== undefined) {
+    drawShapeTo(c, part.shape, w, h);
+    return 1;
+  }
+  // 位图未就绪且无参数化造型：淡虚线框占位（与对象造型路径同款）
+  c.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+  c.lineWidth = 2;
+  c.setLineDash([6, 6]);
+  c.strokeRect(-w / 2, -h / 2, w, h);
+  c.setLineDash([]);
+  return 1;
 }

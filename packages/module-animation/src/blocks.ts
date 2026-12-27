@@ -9,8 +9,8 @@
  *
  * 动态枚举约定（与 lib-2d-essentials / module-3d 一致）：%CLIP / %STATE 为
  * type 'enum' 且无静态 options 的槽位 —— 编辑器按工程动态填充名单：
- * doc.animations 中 format 'ff.skeleton-2d/1' 资产的片段名（CLIP）与状态名
- * （STATE）；运行时值存 block.fields（id 或名均可解析）。
+ * doc.animations 中本模块骨骼资产（ff.skeleton-2d/1 与 /2）的片段名（CLIP）
+ * 与状态名（STATE）；运行时值存 block.fields（id 或名均可解析）。
  * %NAME 为自由文本输入（发送的信号名，与状态机转移条件 '消息:xxx' 对应）。
  */
 import type { BlockClassDefinition, BlockContext, VMFacade } from '@failfish-studio/core';

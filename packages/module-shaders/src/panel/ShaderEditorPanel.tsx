@@ -3,11 +3,13 @@
  *
  * 布局：左（shader 列表 + 新建/复制/删除 + 内置库导入）｜中（代码编辑器：行号列、
  * tab 缩进、错误行红线高亮、底部错误列表点击跳行）｜右（params 表格）。
- * 顶部：编译（浏览器态 compileGLSL；node 无 GL 静默跳过）、热重载开关（编译成功即
+ * 顶部：编译（GLSL 走浏览器 compileGLSL；WGSL 走模块级 GPUDevice 单例的
+ * compileWGSL，无设备则仅保存并提示）、热重载开关（编译成功即
  * 应用到预览小球，失败保持上一版）、保存（projectActions.apply + updateShader）。
  * 语言切换 GLSL/WGSL：v1 约定 —— language 'wgsl' 时 fragment 字段承载 WGSL 源
- * （单文件 @vertex/@fragment；core 的 ShaderAsset 模型没有独立 wgsl 字段），
- * WGSL 模式检测 WebGPU，不可用则提示仅保存。
+ * （单文件 @vertex/@fragment；core 的 ShaderAsset 模型没有独立 wgsl 字段）。
+ * WGSL 设备生命周期见 panel/gpu-device.ts：面板挂载时初始化（unsupported /
+ * failed / lost 降级提示，failed/lost 可「重试初始化」），单例跨面板实例复用。
  *
  * 编辑器能力（store/命令）经 ModuleUiContext 注入（见 ui-context.ts）。
  */
@@ -16,7 +18,16 @@ import { Badge, Button, EmptyState, Icon, IconButton, NumberField, Select, TextF
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { compileGLSL, type GlslError } from '../compile/glsl';
-import { detectWebGPU } from '../compile/wgsl';
+import { compileWGSL, PipelineCache } from '../compile/wgsl';
+import {
+  getGpuDeviceState,
+  initGpuDevice,
+  isWgslCompilable,
+  retryGpuDevice,
+  subscribeGpuDevice,
+  wgslDegradedNotice,
+  type GpuDeviceState,
+} from './gpu-device';
 import { BUILTIN_SHADERS } from '../builtin';
 import { createDefaultShader, createShaderFromTemplate, deleteShader, duplicateShader, listShaders } from '../shader-asset';
 import { sphereGeometry } from './sphere';
@@ -39,6 +50,9 @@ interface Draft {
 const sectionStyle = { marginTop: 10 } as const;
 const titleStyle = { margin: '0 0 6px', fontSize: 12, fontWeight: 600, opacity: 0.75 } as const;
 
+/** WGSL 编译结果缓存（源与验证状态；IndexedDB 不可用时内存降级，见 compile/wgsl.ts）。 */
+const pipelineCache = new PipelineCache();
+
 export function ShaderEditorPanel(): ReactNode {
   const ui = useModuleUi();
   const store = ui?.useProjectStore() ?? null;
@@ -48,12 +62,41 @@ export function ShaderEditorPanel(): ReactNode {
   const [compile, setCompile] = useState<CompileState>({ kind: 'idle' });
   const [hotReload, setHotReload] = useState(false);
   const [editorTab, setEditorTab] = useState<'glsl' | 'wgsl'>('glsl');
-  const [webgpu, setWebgpu] = useState<boolean | null>(null);
+  const [gpuState, setGpuState] = useState<GpuDeviceState>(() => getGpuDeviceState());
   const previewRef = useRef<HTMLCanvasElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const wgslCompileSeq = useRef(0);
 
+  const toast = (text: string, kind?: 'info' | 'success' | 'error' | 'warn'): void => {
+    ui?.useUiStore.getState().pushToast(text, kind);
+  };
+  // 最新 toast 引用（挂载期订阅回调里调用，避免闭包捕获首帧的 ui）
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
+  // GPUDevice 单例：挂载时初始化（idle → 请求），订阅状态变化（含设备丢失异步通知）。
+  // 卸载只退订 —— 模块级单例跨面板实例复用，仅页面刷新释放（见 gpu-device.ts）。
   useEffect(() => {
-    setWebgpu(detectWebGPU());
+    let alive = true;
+    let prev = getGpuDeviceState();
+    const sync = (): void => {
+      if (!alive) return;
+      const next = getGpuDeviceState();
+      const last = prev;
+      prev = next;
+      setGpuState(next);
+      if (last.status !== 'failed' && next.status === 'failed') {
+        toastRef.current('WebGPU 设备初始化失败，WGSL 仅保存不编译', 'error');
+      } else if (last.status !== 'lost' && next.status === 'lost') {
+        toastRef.current('WebGPU 设备已丢失：WGSL 暂仅保存，可点「重试初始化」', 'warn');
+      }
+    };
+    const unsubscribe = subscribeGpuDevice(sync);
+    void initGpuDevice();
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, []);
 
   const shaders = useMemo(() => (doc !== null ? listShaders(doc) : []), [doc]);
@@ -90,10 +133,6 @@ export function ShaderEditorPanel(): ReactNode {
       draft.params.length !== current.params.length ||
       draft.params.some((p, i) => JSON.stringify(p) !== JSON.stringify(current.params[i])));
 
-  const toast = (text: string, kind?: 'info' | 'success' | 'error' | 'warn'): void => {
-    ui?.useUiStore.getState().pushToast(text, kind);
-  };
-
   const drawPreview = useCallback((): void => {
     const canvas = previewRef.current;
     if (canvas === null || draft === null) return;
@@ -105,14 +144,34 @@ export function ShaderEditorPanel(): ReactNode {
 
   const doCompile = useCallback((): void => {
     if (draft === null) return;
-    if (typeof document === 'undefined') return; // node 测试态跳过（无 GL）
+    if (typeof document === 'undefined') return; // node 测试态跳过（无 GL / GPU）
     if (editorTab === 'wgsl' || draft.language === 'wgsl') {
-      // WGSL：编译走 compileWGSL（需要宿主初始化的 GPUDevice）；面板 v1 不持有
-      // 设备 —— WebGPU 不可用 / 无设备时提示仅保存。
-      const unavailable = !detectWebGPU()
-        ? 'WebGPU 不可用：WGSL 暂不能在线编译（可保存）'
-        : 'WGSL 在线编译需要宿主初始化的 GPUDevice（面板 v1 仅保存）';
-      setCompile({ kind: 'error', errors: [{ line: 0, column: 0, message: unavailable }], log: '' });
+      // WGSL：有设备走真实 compileWGSL（行列 1 起，错误列表可点击跳行）；
+      // 编译失败保持上一版（已保存源码不回写，与 GLSL 语义一致）。
+      // 无设备（不支持 / 初始化失败 / 已丢失 / 初始化中）→ 仅保存路径 + 降级文案。
+      const gpu = getGpuDeviceState();
+      if (!isWgslCompilable(gpu)) {
+        setCompile({
+          kind: 'error',
+          errors: [{ line: 0, column: 0, message: wgslDegradedNotice(gpu) ?? 'WebGPU 不可用：WGSL 仅保存' }],
+          log: '',
+        });
+        return;
+      }
+      const device = gpu.device;
+      const code = draft.fragment;
+      const seq = ++wgslCompileSeq.current;
+      void compileWGSL(device, code).then((result) => {
+        if (seq !== wgslCompileSeq.current) return; // 期间已重新编译，丢弃过期结果
+        if (result.ok) {
+          setCompile({ kind: 'ok' });
+          toast('WGSL 编译通过', 'success');
+          void pipelineCache.save(code, 'ok');
+        } else {
+          setCompile({ kind: 'error', errors: result.errors, log: '' });
+          void pipelineCache.save(code, 'error', result.errors.map((e) => `${e.line}:${e.column} ${e.message}`).join('\n'));
+        }
+      });
       return;
     }
     const canvas = document.createElement('canvas');
@@ -317,7 +376,24 @@ export function ShaderEditorPanel(): ReactNode {
                   />
                 ) : null}
                 <span style={{ flex: 1 }} />
-                {webgpu === false && editingWgsl ? <Badge variant="warning">WebGPU 不可用：仅保存</Badge> : null}
+                {editingWgsl && !isWgslCompilable(gpuState) ? (
+                  <>
+                    <Badge variant="warning">{wgslDegradedNotice(gpuState)}</Badge>
+                    {gpuState.status === 'failed' || gpuState.status === 'lost' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          // 显式重试（不自动轮询）；成功/失败经订阅同步 + toast
+                          void retryGpuDevice();
+                        }}
+                      >
+                        重试初始化
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null}
+                {editingWgsl && isWgslCompilable(gpuState) ? <Badge variant="success">WebGPU 就绪</Badge> : null}
                 <canvas
                   ref={previewRef}
                   width={120}

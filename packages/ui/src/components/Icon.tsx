@@ -9,6 +9,12 @@ const P = (d: string): ReactNode => <path d={d} />;
 export const ICON_PATHS = {
   play: P('M8.2 5.6v12.8L19 12z'),
   stop: P('M7.5 7.5h9v9h-9z'),
+  record: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+    </>
+  ),
   undo: (
     <>
       <path d="M9 6 4 11l5 5" />

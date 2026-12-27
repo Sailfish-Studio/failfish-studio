@@ -22,6 +22,28 @@ export interface RenderNodeBitmap {
   h: number;
 }
 
+/**
+ * 蒙皮多部件渲染的单部件快照（世界坐标，直接在相机变换空间绘制、不经对象自身变换）。
+ * 部件由 part provider（module-animation 等）按骨骼位姿算出，部件顺序即绘制顺序。
+ */
+export interface RenderNodePart {
+  /** 参数化造型（部件引用无资源造型时存在） */
+  shape?: ShapeSpec;
+  /** 位图造型（图片资源已解码时存在；未就绪时缺失，用 width/height 画占位框） */
+  bitmap?: RenderNodeBitmap;
+  /** shape 部件的逻辑宽高（位图部件尺寸在 bitmap.w/h；占位框也用） */
+  width?: number;
+  height?: number;
+  x: number;
+  y: number;
+  /** 旋转（度，逆时针为正，与 RenderNode.rotation 同约定） */
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  /** 0..1 部件透明度；有效透明度 = 对象 alpha × 部件 alpha */
+  alpha?: number;
+}
+
 /** 2D 渲染节点：一帧内某个可绘制对象的全部快照（世界坐标） */
 export interface RenderNode {
   id: string;
@@ -46,6 +68,11 @@ export interface RenderNode {
   shape?: ShapeSpec;
   /** 位图造型（图片资源已解码时存在） */
   bitmap?: RenderNodeBitmap;
+  /**
+   * 蒙皮多部件（非空时渲染器逐部件绘制、跳过对象自身造型）。
+   * 由 SceneRuntime 调 part provider 填充；undefined/空数组走原单造型路径。
+   */
+  parts?: RenderNodePart[];
   say: { text: string; kind: 'say' | 'think' } | null;
 }
 

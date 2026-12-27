@@ -12,6 +12,11 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
     <title>failfish Studio</title>
+    <!-- 壳层全局样式（html/body/#root/.ff-app 高度链 + Tailwind + 壳布局）。
+      曾缺失（无 link 无 import）：应用以内容高度铺满文档 → 挂载期焦点恢复会把
+      整页滚走（headless 尤甚），调色板内部滚动失效、首节移出视口 →
+      useViewportFade 不揭示。与 apps/player 的 boot.css 同为 link 模式。 -->
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <div id="root">

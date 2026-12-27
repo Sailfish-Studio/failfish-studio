@@ -1,21 +1,24 @@
 /**
  * 动画运行时：AnimationPlayer（单目标状态机播放器）+ AnimationService（VM 服务）。
  *
- * 【v1 驱动范围（如实说明）】
+ * 【v1 驱动范围】
  * bind(target) 后每 tick：
  * - 根骨世界变换 → target.x / y / rotation（度）/ scaleX / scaleY（对象级驱动）；
  * - 全部骨骼世界变换写 target.effects['anim:bone:<骨骼名>:x' | ':y' | ':rotation' |
  *   ':scaleX' | ':scaleY']，供 UI 调试与渲染层扩展读取。
- * v1 只有对象级蒙皮（整个造型贴一根根骨），**多部件蒙皮渲染（每个造型部件跟随
- * 各自骨骼）是 v2 未竟项**：需要对象模型支持部件挂骨，engine/ui 渲染器与本模块
- * 都要扩展，v1 先以 effects 桥暴露逐骨数据（module-3d 的 3d:mesh:* 同款约定）。
+ *
+ * 【v2 蒙皮渲染（skinning.ts，本文件提供位姿源）】
+ * 骨架可经 bindings 绑定对象节点、parts 声明蒙皮部件；engine 的 part provider
+ * （register 时注册）按 partPoseOf/skinningPoseOf 取骨世界位姿逐部件渲染。
+ * 未播放也返回静态默认位姿——静止也要能显示部件。AnimationService 构造时自动
+ * 登记为模块级蒙皮位姿源（宿主无需额外接线）。
  *
  * 【服务注入集成点（apps 层负责）】
  * 模块 register(ctx { hub}) 拿不到 VM（hub 只有注册表）。运行时集成方式：
  * editor-runtime（apps/editor 的运行时组装）或 packager runtime-boot 在启动 VM 时：
  *
  *   const svc = new AnimationService();
- *   svc.loadDoc(doc);                      // 收集 doc.animations 中 ff.skeleton-2d/1 资产
+ *   svc.loadDoc(doc);                      // 收集 doc.animations 中 ff.skeleton-2d/1 与 /2 资产
  *   svc.setVarProbe((name) => readGlobalVarByName(name));  // '变量:名>数字' 条件求值
  *   vm.services.set('animation', svc);     // 积木经 services.get('animation') 取用
  *   // 每帧驱动（与 vm.step 同循环）：svc.tick(deltaMs);
@@ -24,8 +27,9 @@
  */
 import type { ProjectDoc, TargetApi } from '@failfish-studio/core';
 import type { AnimationClip, AnimationState, SkeletonData } from './model';
-import { SKELETON_FORMAT } from './model';
-import { blendPose, poseAt, type BonePose } from './pose';
+import { isSkeletonFormat } from './model';
+import { blendPose, defaultPoseMapOf, poseAt, type BonePose } from './pose';
+import { getSkinningService, setSkinningService } from './skinning';
 
 /** VM 服务定位器键 */
 export const ANIMATION_SERVICE_KEY = 'animation';
@@ -399,10 +403,16 @@ export class AnimationService implements AnimationServiceContract {
   private skeletons: SkeletonData[] = [];
   private varProbe: VarProbe | null = null;
 
-  /** 从工程文档收集本模块动画资产（宿主在 loadDoc / 打开工程时调用） */
+  constructor() {
+    // v2 蒙皮桥：自动登记为模块级蒙皮位姿源（part provider 经 getSkinningService 读取；
+    // 宿主可能先后创建多个实例，最后创建者生效，dispose 对称摘除）
+    setSkinningService(this);
+  }
+
+  /** 从工程文档收集本模块动画资产（宿主在 loadDoc / 打开工程时调用；含 /1 兼容读取） */
   loadDoc(doc: ProjectDoc): void {
     this.skeletons = Object.values(doc.animations)
-      .filter((a) => a.format === SKELETON_FORMAT && typeof a.data === 'object' && a.data !== null)
+      .filter((a) => isSkeletonFormat(a.format) && typeof a.data === 'object' && a.data !== null)
       .map((a) => a.data as SkeletonData);
   }
 
@@ -511,9 +521,62 @@ export class AnimationService implements AnimationServiceContract {
     for (const { player } of this.players.values()) player.stop();
   }
 
-  /** 释放：解绑全部目标 */
+  // ---------- v2 蒙皮位姿（part provider 消费） ----------
+
+  /** 服务载入骨架中第一个 bindings 含该节点的骨架（未绑为 null；绑定编辑后需重 loadDoc） */
+  boundSkeletonOf(nodeId: string): SkeletonData | null {
+    const skeleton = this.skeletons.find((sk) => (sk.bindings ?? []).some((b) => b.nodeId === nodeId));
+    return skeleton ?? null;
+  }
+
+  /**
+   * 该对象的蒙皮位姿表（boneId → 骨世界位姿）：
+   * - 未绑定骨架 → null（对象走默认渲染）；
+   * - 播放中 → 实时混合位姿（播放过但已停时保持末帧，与 v1 对象级行为一致），
+   *   骨集与绑定骨架不一致（骨架被改版）时回退默认；
+   * - 从未播放 → 静态骨架默认位姿（静止也要能显示部件）。
+   */
+  partPoseOf(nodeId: string): Map<string, BonePose> | null {
+    const skeleton = this.boundSkeletonOf(nodeId);
+    if (skeleton === null) return null;
+    for (const { player, target } of this.players.values()) {
+      if ((target.nodeId ?? target.id) !== nodeId) continue;
+      const live = this.livePoseMapOf(player, skeleton);
+      if (live !== null) return live;
+    }
+    return defaultPoseMapOf(skeleton);
+  }
+
+  /**
+   * part provider 用：优先取该 target 自身播放器的位姿（克隆各自姿态），
+   * 无则回退 partPoseOf 的节点级位姿；语义与 partPoseOf 一致。
+   */
+  skinningPoseOf(target: TargetApi | null, nodeId: string): Map<string, BonePose> | null {
+    const skeleton = this.boundSkeletonOf(nodeId);
+    if (skeleton === null) return null;
+    if (target !== null) {
+      const entry = this.players.get(target.id);
+      if (entry !== undefined && entry.target === target) {
+        const live = this.livePoseMapOf(entry.player, skeleton);
+        if (live !== null) return live;
+      }
+    }
+    return this.partPoseOf(nodeId);
+  }
+
+  /** 播放器实时位姿 → 位姿表；未播出过 / 骨集不匹配绑定骨架时返回 null。 */
+  private livePoseMapOf(player: AnimationPlayer, skeleton: SkeletonData): Map<string, BonePose> | null {
+    const poses = player.currentPose();
+    if (poses === null) return null;
+    const ids = new Set(skeleton.bones.map((b) => b.id));
+    if (poses.length !== ids.size || poses.some((p) => !ids.has(p.boneId))) return null;
+    return new Map(poses.map((p) => [p.boneId, p]));
+  }
+
+  /** 释放：解绑全部目标；摘除蒙皮位姿源登记 */
   dispose(): void {
     for (const { player } of this.players.values()) player.unbind();
     this.players.clear();
+    if (getSkinningService() === this) setSkinningService(null);
   }
 }

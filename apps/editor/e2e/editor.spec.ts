@@ -35,6 +35,18 @@ test.describe('编辑器冒烟', () => {
     // 六个核心类 + 2D 模板类库（lib-2d-essentials 6 类 + lib-math 4 类）全部入册
     const sectionCount = await palette.locator('.ff-palette__section').count();
     expect(sectionCount).toBeGreaterThanOrEqual(16);
+    // 首节（事件）积木直接可见：useViewportFade 观察建立时同步兜底判定
+    //（挂载即在视口内的元素首帧揭示，不依赖 IO 首回调时序）。
+    // 此前 headless 下 IO 首回调晚于文档滚动、首节 visible 卡 false，
+    // 曾以「只断言 section 存在」绕过 —— 现恢复直接断言。
+    const eventSection = palette.locator('.ff-palette__section[data-class-id="ff.event"]');
+    const eventBlocks = eventSection.locator('.ff-palette__block');
+    await expect(eventBlocks.first()).toBeVisible();
+    expect(await eventBlocks.count()).toBeGreaterThan(0);
+    // 滚动调色板后其他节同样揭示（内部滚动容器；200px 提前量）
+    const vectorSection = palette.locator('.ff-palette__section[data-class-id="ff.vector"]');
+    await vectorSection.scrollIntoViewIfNeeded();
+    await expect(vectorSection.locator('.ff-palette__block').first()).toBeVisible();
 
     // 5) 工作区面板存在（center 贡献面板挂载；未注册时显示占位而非崩溃）
     await expect(page.locator('.ff-shell__body')).toBeVisible();

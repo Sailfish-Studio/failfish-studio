@@ -36,7 +36,7 @@ module-shaders 的 `BUILTIN_SHADERS`（`src/builtin.ts`，可一键导入工程�
 | `lambert` | 基础光照（Lambert） | 漫反射 + 环境光 |
 | `pbr` | 基础 PBR（简化 metallic/roughness） | 简化金属度/粗糙度 |
 | `particle` | 粒子（UV 动画示例） | UV 动画 |
-| `skinning-placeholder` | 蒙皮占位（骨骼动画联动） | 与 module-animation 联动的占位 |
+| `skinning-placeholder` | 蒙皮占位（骨骼动画联动） | 蒙皮着色器变体占位；2D 部件蒙皮由 module-animation 的部件渲染路径承担（ff.skeleton-2d/2 部件绑定） |
 | `post-blur` | 后处理 · 模糊（两 pass 高斯） | 后处理链 |
 | `post-tonemap` | 后处理 · 色调映射（ACES 近似） | 后处理链 |
 | `post-fxaa` | 后处理 · 抗锯齿（FXAA） | 后处理链 |
@@ -59,7 +59,7 @@ module-shaders 的 `BUILTIN_SHADERS`（`src/builtin.ts`，可一键导入工程�
 
 - `detectWebGPU()` 检测 `navigator.gpu`；WebGPU 类型按最小结构接口定义（不引入 `@webgpu/types` 依赖），node 环境与不支持 WebGPU 的浏览器安全走「不可用」分支并返回可读错误。
 - 错误经 `compilationInfo` 的 messages 解析，`line_number/column_number`（WebGPU 0 起）+1 映射到 1 起行列。
-- 面板 v1 不持有 GPUDevice：WGSL 在面板内**仅保存不在线编译**（提示「需要宿主初始化的 GPUDevice」）。
+- 面板挂载时模块级单例初始化 GPUDevice（状态机：idle→requesting→ready/failed/lost/unsupported，设备丢失自动清空可重试）：WGSL 在面板内**真实在线编译**（compileWGSL + compilationInfo 行列映射），失败保持上一版；无设备时按状态显示精确降级文案（仅保存）。
 
 ### 缓存（PipelineCache）
 
@@ -128,4 +128,4 @@ WebGL2 上下文 → GLSL 路径（module-3d 渲染器、后处理链）
 
 1. brief 中「v1 实际生效路径（后处理链 + mesh color）」与实现一致；但「节点图与代码互转」仅为骨架级（graphFromSource 只还原 uniform+output 骨架），完整双向互转未实现。
 2. `window.FailfishPlayer.reloadShader` 钩子预留未挂接（module-shaders 未导出 reloadShader）。
-3. WGSL 在线编译需要宿主初始化的 GPUDevice，着色器面板 v1 对 WGSL 仅保存不验证。
+3. WGSL 在线编译由面板的 GPUDevice 单例完成；无 WebGPU/设备丢失时降级为仅保存并给出重试入口。

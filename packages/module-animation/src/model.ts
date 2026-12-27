@@ -1,5 +1,5 @@
 /**
- * 2D 骨骼动画数据模型（format 'ff.skeleton-2d/1'，存放于 doc.animations）。
+ * 2D 骨骼动画数据模型（format 'ff.skeleton-2d/2'，存放于 doc.animations；兼容读取 /1）。
  *
  * core 的 AnimationAsset 只做承载（format: string + data: unknown），
  * 本模块按此 schema 定义与校验：validateSkeleton(data) 返回中文错误列表，
@@ -10,11 +10,25 @@
  * - clips：动画片段（关键帧为相对骨架默认 pose 的偏移：x/y/rotation 相加，
  *   scaleX/scaleY 乘以默认 1）
  * - states：状态机（转移条件 when 见 StateTransition；initialStateId 指向初始状态）
+ * - parts（v2，可选）：蒙皮部件——对象造型表的第 costumeIndex 个造型绑定到骨骼
+ *   （局部偏移相对骨骼位姿），渲染时对象本体造型被部件替换（/1 数据无此字段）
+ * - bindings（v2，可选）：骨架绑定到哪些对象节点（一个骨架可绑多个对象）
  */
 import type { AnimationAsset, ProjectDoc } from '@failfish-studio/core';
 
-/** 本模块认领的动画资产 format 标识 */
-export const SKELETON_FORMAT = 'ff.skeleton-2d/1';
+/** 历史格式（v1 数据；只做兼容读取，不再写入） */
+export const SKELETON_FORMAT_V1 = 'ff.skeleton-2d/1';
+
+/** 当前写入格式（v2：parts/bindings 蒙皮扩展） */
+export const SKELETON_FORMAT = 'ff.skeleton-2d/2';
+
+/** 本模块认领的全部 format（含历史版本） */
+export const SKELETON_FORMATS: readonly string[] = [SKELETON_FORMAT_V1, SKELETON_FORMAT];
+
+/** 该 format 是否本模块的骨骼动画（含 /1 历史数据的兼容读取） */
+export function isSkeletonFormat(format: string): boolean {
+  return SKELETON_FORMATS.includes(format);
+}
 
 /** 关键帧缓动（详见 easing.ts） */
 export type Easing = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'spring';
@@ -83,26 +97,59 @@ export interface AnimationState {
   transitions: StateTransition[];
 }
 
-/** 骨骼动画资产数据（AnimationAsset.data） */
+/** 部件局部偏移（相对绑定骨骼的位姿；rotation 单位度） */
+export interface SkeletonPartOffset {
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+/**
+ * 蒙皮部件（v2）：对象造型表的第 costumeIndex 个造型绑定到骨骼。
+ * 渲染时部件世界变换 = 骨骼世界位姿 ∘ offset（运行时 costumeIndex 按对象实际
+ * 造型数夹取）；对象的其余部件按 parts 顺序绘制，本体造型不再绘制。
+ */
+export interface SkeletonPart {
+  id: string;
+  name: string;
+  /** 对象造型表索引（0 起） */
+  costumeIndex: number;
+  /** 绑定骨骼 id */
+  boneId: string;
+  offset: SkeletonPartOffset;
+}
+
+/** 骨架绑定（v2）：骨架驱动哪些对象节点（一个骨架可绑多个对象） */
+export interface SkeletonBinding {
+  nodeId: string;
+}
+
+/** 骨骼动画资产数据（AnimationAsset.data；parts/bindings 为 v2 可选字段） */
 export interface SkeletonData {
   bones: SkeletonBone[];
   clips: AnimationClip[];
   states: AnimationState[];
   initialStateId: string | null;
+  /** v2：蒙皮部件（可选；/1 数据无此字段） */
+  parts?: SkeletonPart[];
+  /** v2：骨架绑定的对象节点（可选；节点存在性由编辑器侧校验） */
+  bindings?: SkeletonBinding[];
 }
 
 // ---------- 资产辅助 ----------
 
-/** doc.animations 中属于本模块的资产 */
+/** doc.animations 中属于本模块的资产（含 /1 历史数据） */
 export function listSkeletonAssets(doc: ProjectDoc): AnimationAsset[] {
   return Object.values(doc.animations)
-    .filter((a) => a.format === SKELETON_FORMAT)
+    .filter((a) => isSkeletonFormat(a.format))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** 该资产是否本模块的骨骼动画 */
+/** 该资产是否本模块的骨骼动画（含 /1 历史数据） */
 export function isSkeletonAsset(asset: AnimationAsset): boolean {
-  return asset.format === SKELETON_FORMAT;
+  return isSkeletonFormat(asset.format);
 }
 
 /** 把 data 窄化为 SkeletonData（不校验内容；结构不符返回 null） */
@@ -124,7 +171,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 /**
  * 校验骨骼动画数据，返回中文错误信息列表（空数组 = 通过）。
  * 覆盖：骨骼父引用缺失/成环、clip 时长 > 0、关键帧 t ∈ [0, duration]、
- * 状态 clipId 引用、transition 指向存在状态（状态引用闭环）、初始状态存在。
+ * 状态 clipId 引用、transition 指向存在状态（状态引用闭环）、初始状态存在；
+ * v2 追加：parts 的 boneId 存在 / costumeIndex 非负整数 / offset 有限数值、
+ * bindings 的 nodeId 非空（节点存在性由编辑器侧在有 doc 的地方校验）。
+ * /1 数据（无 parts/bindings 字段）不报错。
  */
 export function validateSkeleton(data: unknown): string[] {
   const errors: string[] = [];
@@ -180,6 +230,64 @@ export function validateSkeleton(data: unknown): string[] {
       }
       seen.add(cursor);
       cursor = parentOf.get(cursor) ?? null;
+    }
+  }
+
+  // ---------- 部件（v2 可选；/1 数据无此字段不报错） ----------
+  if (data['parts'] !== undefined && data['parts'] !== null) {
+    if (!Array.isArray(data['parts'])) {
+      errors.push('parts 必须是数组');
+    } else {
+      const partIds = new Set<string>();
+      (data['parts'] as unknown[]).forEach((raw, i): void => {
+        if (!isRecord(raw)) {
+          errors.push(`parts[${i}] 必须是对象`);
+          return;
+        }
+        const id = raw['id'];
+        const label = `部件「${String(raw['name'] ?? id)}」`;
+        if (typeof id !== 'string' || id.trim() === '') errors.push(`parts[${i}].id 必须是非空字符串`);
+        else if (partIds.has(id)) errors.push(`部件 id 重复: ${id}`);
+        else partIds.add(id);
+        if (typeof raw['name'] !== 'string' || (raw['name'] as string).trim() === '') {
+          errors.push(`parts[${i}].name 必须是非空字符串`);
+        }
+        const boneId = raw['boneId'];
+        if (typeof boneId !== 'string' || !boneIds.has(boneId)) {
+          errors.push(`${label}引用了不存在的骨骼: ${String(boneId)}`);
+        }
+        const costumeIndex = raw['costumeIndex'];
+        if (typeof costumeIndex !== 'number' || !Number.isInteger(costumeIndex) || costumeIndex < 0) {
+          errors.push(`${label}的 costumeIndex 必须是非负整数`);
+        }
+        const offset = raw['offset'];
+        if (!isRecord(offset)) {
+          errors.push(`parts[${i}].offset 必须是对象`);
+        } else {
+          for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY'] as const) {
+            if (!isFiniteNumber(offset[field])) {
+              errors.push(`${label}的 offset.${field} 必须是有限数字`);
+            }
+          }
+        }
+      });
+    }
+  }
+
+  // ---------- 绑定（v2 可选；节点存在性由编辑器侧校验） ----------
+  if (data['bindings'] !== undefined && data['bindings'] !== null) {
+    if (!Array.isArray(data['bindings'])) {
+      errors.push('bindings 必须是数组');
+    } else {
+      (data['bindings'] as unknown[]).forEach((raw, i): void => {
+        if (!isRecord(raw)) {
+          errors.push(`bindings[${i}] 必须是对象`);
+          return;
+        }
+        if (typeof raw['nodeId'] !== 'string' || (raw['nodeId'] as string).trim() === '') {
+          errors.push(`bindings[${i}].nodeId 必须是非空字符串`);
+        }
+      });
     }
   }
 
@@ -363,11 +471,12 @@ const localId = (prefix: string): string => {
   return `ff_${prefix}_${Date.now().toString(16).slice(-6)}${seq.toString(16)}`;
 };
 
-/** 生成新 id（bones/clips/states） */
+/** 生成新 id（bones/clips/states/parts） */
 export const makeBoneId = (): string => localId('bone');
 export const makeClipId = (): string => localId('clip');
 export const makeStateId = (): string => localId('state');
 export const makeAnimationId = (): string => localId('anim');
+export const makePartId = (): string => localId('part');
 
 /**
  * 示例骨架：root（躯干根）→ arm（上臂）→ hand（下臂），

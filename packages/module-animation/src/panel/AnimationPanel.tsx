@@ -10,8 +10,8 @@
  * 播放预览用 requestAnimationFrame 局部驱动（工作区缩放同款思路），不写
  * ObjectNode.transform，不产生历史记录。
  */
-import type { AnimationAsset, ProjectDoc } from '@failfish-studio/core';
-import { addAnimation, removeAnimation, updateAnimation } from '@failfish-studio/core';
+import type { AnimationAsset, ObjectNode, ProjectDoc } from '@failfish-studio/core';
+import { addAnimation, isObjectNode, removeAnimation, updateAnimation } from '@failfish-studio/core';
 import { Badge, Button, Checkbox, EmptyState, IconButton, NumberField, Select, TextField } from '@failfish-studio/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -22,19 +22,22 @@ import {
   makeAnimationId,
   makeBoneId,
   makeClipId,
+  makePartId,
   makeStateId,
   parseWhen,
   composeWhen,
   SKELETON_FORMAT,
+  SKELETON_FORMAT_V1,
   validateSkeleton,
   type AnimationClip,
   type AnimationState,
   type BoneKeyframe,
   type SkeletonData,
+  type SkeletonPart,
   type WhenParts,
 } from '../model';
 import { sampleTrack } from '../easing';
-import { poseAt } from '../pose';
+import { partWorldTransform, poseAt } from '../pose';
 import { useModuleUi } from '../ui-context';
 import { TimelineCanvas, type KeySelection, type TimelineCanvasHandle } from './TimelineCanvas';
 
@@ -60,6 +63,7 @@ export function AnimationPanel(): ReactNode {
   const lastTsRef = useRef(0);
   const clipRef = useRef<AnimationClip | null>(null);
   const dataRef = useRef<SkeletonData | null>(null);
+  const docRef = useRef<ProjectDoc | null>(null);
 
   const assets = doc !== null ? listSkeletonAssets(doc) : [];
   const asset: AnimationAsset | undefined = useMemo(
@@ -73,6 +77,7 @@ export function AnimationPanel(): ReactNode {
   );
   clipRef.current = clip ?? null;
   dataRef.current = data;
+  docRef.current = doc;
 
   const apply = store?.apply;
   const pushToast = ui?.useUiStore.getState().pushToast;
@@ -161,6 +166,39 @@ export function AnimationPanel(): ReactNode {
       ctx.font = '10px system-ui, sans-serif';
       ctx.fillText(pose.boneName, a.px + 6, a.py - 5);
     }
+
+    // v2 蒙皮部件轮廓（加分预览）：虚线框示意部件造型跟随骨骼位姿（取第一个绑定对象的造型表）
+    const docNow = docRef.current;
+    const skelParts = skeleton.parts ?? [];
+    if (skelParts.length > 0 && docNow !== null) {
+      const boundNode = (skeleton.bindings ?? [])
+        .map((binding) => docNow.nodes[binding.nodeId])
+        .find((n): n is ObjectNode => n !== undefined && isObjectNode(n));
+      for (const part of skelParts) {
+        const pose = poses.find((p) => p.boneId === part.boneId);
+        if (pose === undefined) continue;
+        const world = partWorldTransform(pose, part.offset);
+        const costume =
+          boundNode === undefined
+            ? undefined
+            : boundNode.costumes[Math.min(Math.max(part.costumeIndex, 0), Math.max(0, boundNode.costumes.length - 1))];
+        const w = (costume?.width ?? 24) * world.scaleX;
+        const h = (costume?.height ?? 24) * world.scaleY;
+        const corner = toPx(world.x, world.y);
+        ctx.save();
+        ctx.translate(corner.px, corner.py);
+        ctx.rotate(world.rotation * rad);
+        ctx.strokeStyle = 'rgba(255,102,128,0.8)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,102,128,0.9)';
+        ctx.font = '9px system-ui, sans-serif';
+        ctx.fillText(part.name, 3, -3);
+        ctx.restore();
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -242,6 +280,22 @@ export function AnimationPanel(): ReactNode {
       if (draftData === null) return;
       mutate(draftData);
       target.data = draftData;
+    });
+  };
+
+  /** v2 蒙皮字段（parts/bindings）编辑：先补齐可选数组，/1 资产首编辑即升格 /2 */
+  const withDraftV2 = (label: string, mutate: (draftData: SkeletonData) => void): void => {
+    if (apply === undefined || asset === undefined || data === null) return;
+    apply(label, (draft: ProjectDoc) => {
+      const target = draft.animations[asset.id];
+      if (target === undefined) return;
+      const draftData = asSkeletonData(target.data);
+      if (draftData === null) return;
+      if (draftData.parts === undefined) draftData.parts = [];
+      if (draftData.bindings === undefined) draftData.bindings = [];
+      mutate(draftData);
+      target.data = draftData;
+      if (target.format === SKELETON_FORMAT_V1) target.format = SKELETON_FORMAT;
     });
   };
 
@@ -570,6 +624,7 @@ export function AnimationPanel(): ReactNode {
           />
           <StateMachineEditor data={data} onEdit={(label, mutate) => withDraftData(label, mutate)} />
           <BoneTree data={data} selectedBoneId={selectedBoneId} onSelect={setSelectedBoneId} onEdit={(label, mutate) => withDraftData(label, mutate)} />
+          <PartsBindingsEditor data={data} doc={doc} onEdit={withDraftV2} />
         </div>
       </div>
     </div>
@@ -979,6 +1034,8 @@ function BoneTree({
                   d.bones = d.bones.filter((b) => b.id !== bone.id);
                   for (const b of d.bones) if (b.parentId === bone.id) b.parentId = parentId;
                   for (const c of d.clips) c.tracks = c.tracks.filter((tr) => tr.boneId !== bone.id);
+                  // v2：同步移除挂在该骨骼上的蒙皮部件
+                  if (d.parts !== undefined) d.parts = d.parts.filter((p) => p.boneId !== bone.id);
                 });
                 if (selectedBoneId === bone.id) onSelect(null);
               }}
@@ -1019,6 +1076,183 @@ function BoneTree({
       ) : (
         <p className="ff-anim__hint">选择骨骼编辑初始变换；骨骼是静态骨架（相对父级），关键帧偏移在时间线编辑。</p>
       )}
+    </section>
+  );
+}
+
+// ---------- 检查器：部件与绑定（v2 蒙皮） ----------
+
+function PartsBindingsEditor({
+  data,
+  doc,
+  onEdit,
+}: {
+  data: SkeletonData | null;
+  doc: ProjectDoc;
+  onEdit: DraftMutate;
+}): ReactNode {
+  const [openPartId, setOpenPartId] = useState<string | null>(null);
+  if (data === null) return null;
+  const bindings = data.bindings ?? [];
+  const parts = data.parts ?? [];
+  const objectNodes = Object.values(doc.nodes).filter(isObjectNode);
+  const boundNodeOf = (nodeId: string): ObjectNode | undefined => {
+    const node = doc.nodes[nodeId];
+    return node !== undefined && isObjectNode(node) ? node : undefined;
+  };
+  // 造型下拉的数据源：第一个有效绑定对象的造型表（多绑定时部件造型索引按对象各自夹取）
+  const costumeSource = bindings.map((b) => boundNodeOf(b.nodeId)).find((n): n is ObjectNode => n !== undefined);
+  const unboundOptions = objectNodes
+    .filter((n) => !bindings.some((b) => b.nodeId === n.id))
+    .map((n) => ({ value: n.id, label: n.name }));
+
+  const patchPart = (index: number, label: string, mutate: (part: SkeletonPart) => void): void => {
+    onEdit(label, (d) => {
+      const target = (d.parts ?? [])[index];
+      if (target !== undefined) mutate(target);
+    });
+  };
+
+  return (
+    <section className="ff-anim__section">
+      <h4 className="ff-anim__section-title">部件与绑定</h4>
+
+      {/* 绑定对象 */}
+      <Select
+        label="绑定对象"
+        value=""
+        options={[{ value: '', label: bindings.length === 0 ? '（选择对象添加绑定）' : '（添加绑定…）' }, ...unboundOptions]}
+        onChange={(v) => {
+          if (v === '') return;
+          onEdit('添加骨架绑定', (d) => {
+            if ((d.bindings ?? []).some((b) => b.nodeId === v)) return;
+            (d.bindings ?? []).push({ nodeId: v });
+          });
+        }}
+        aria-label="添加骨架绑定"
+      />
+      {bindings.length === 0 ? (
+        <p className="ff-anim__hint">未绑定对象：绑定后对象在舞台按部件蒙皮渲染（未播放时显示默认位姿）。</p>
+      ) : (
+        <ul className="ff-anim__list">
+          {bindings.map((binding, i) => {
+            const node = boundNodeOf(binding.nodeId);
+            return (
+              <li key={`${binding.nodeId}:${i}`} className="ff-anim__bone-row">
+                <span className="ff-anim__item-name">
+                  {node !== undefined ? node.name : `未知节点 ${binding.nodeId}`}
+                </span>
+                <IconButton
+                  icon="trash"
+                  label="移除绑定"
+                  size="sm"
+                  variant="danger"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit('移除骨架绑定', (d) => {
+                      d.bindings = (d.bindings ?? []).filter((_, j) => j !== i);
+                    });
+                  }}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {/* 部件表 */}
+      <div className="ff-anim__row">
+        <h4 className="ff-anim__section-title" style={{ flex: 1 }}>部件（{parts.length}）</h4>
+        <IconButton
+          icon="plus"
+          label="添加部件"
+          size="sm"
+          onClick={() => {
+            const partId = makePartId();
+            onEdit('添加蒙皮部件', (d) => {
+              (d.parts ?? []).push({
+                id: partId,
+                name: `部件${(d.parts ?? []).length + 1}`,
+                costumeIndex: 0,
+                boneId: d.bones[0]?.id ?? '',
+                offset: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+              });
+            });
+            setOpenPartId(partId);
+          }}
+        />
+      </div>
+      {parts.length === 0 ? (
+        <p className="ff-anim__hint">
+          部件 = 对象造型表的某个造型绑定到骨骼：世界变换 = 骨骼位姿 × 部件偏移；播放与静止都按部件绘制。
+        </p>
+      ) : null}
+      {parts.map((part, i) => (
+        <div key={part.id} className={`ff-anim__state-card${openPartId === part.id ? ' ff-anim__state-card--selected' : ''}`}>
+          <div className="ff-anim__state-head" onClick={() => setOpenPartId(openPartId === part.id ? null : part.id)}>
+            <span className="ff-anim__state-name">
+              {part.name}
+              <span className="ff-anim__hint" style={{ marginLeft: 6 }}>
+                {data.bones.find((b) => b.id === part.boneId)?.name ?? part.boneId}
+              </span>
+            </span>
+            <IconButton icon="trash" label={`删除部件 ${part.name}`} size="sm" variant="danger" onClick={(e) => {
+              e.stopPropagation();
+              onEdit('删除蒙皮部件', (d) => {
+                d.parts = (d.parts ?? []).filter((_, j) => j !== i);
+              });
+            }} />
+            <IconButton
+              icon={openPartId === part.id ? 'chevronDown' : 'chevronRight'}
+              label={openPartId === part.id ? '收起' : '展开'}
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenPartId(openPartId === part.id ? null : part.id);
+              }}
+            />
+          </div>
+          {openPartId === part.id ? (
+            <>
+              <TextField label="部件名" value={part.name} onChange={(v) => patchPart(i, '重命名部件', (p) => { p.name = v; })} />
+              {costumeSource !== undefined && costumeSource.costumes.length > 0 ? (
+                <Select
+                  label={`造型（${costumeSource.name} 的造型表）`}
+                  value={String(part.costumeIndex)}
+                  options={[
+                    ...costumeSource.costumes.map((c, idx) => ({ value: String(idx), label: `${idx + 1} · ${c.name}` })),
+                    ...(part.costumeIndex >= costumeSource.costumes.length
+                      ? [{ value: String(part.costumeIndex), label: `第 ${part.costumeIndex + 1} 个（超出造型表，运行时夹取）` }]
+                      : []),
+                  ]}
+                  onChange={(v) => patchPart(i, '设置部件造型', (p) => { p.costumeIndex = Math.max(0, Math.round(Number(v))); })}
+                />
+              ) : (
+                <NumberField
+                  label="造型序号"
+                  value={part.costumeIndex}
+                  min={0}
+                  step={1}
+                  onChange={(v) => patchPart(i, '设置部件造型', (p) => { p.costumeIndex = Math.max(0, Math.round(v)); })}
+                />
+              )}
+              <Select
+                label="绑定骨骼"
+                value={part.boneId}
+                options={data.bones.map((b) => ({ value: b.id, label: b.name }))}
+                onChange={(v) => patchPart(i, '设置部件骨骼', (p) => { p.boneId = v; })}
+              />
+              <div className="ff-anim__grid2">
+                <NumberField label="偏移 x" value={part.offset.x} step={1} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.x = v; })} />
+                <NumberField label="偏移 y" value={part.offset.y} step={1} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.y = v; })} />
+                <NumberField label="偏移旋转（度）" value={part.offset.rotation} step={1} unit="°" onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.rotation = v; })} />
+                <NumberField label="偏移横向缩放" value={part.offset.scaleX} step={0.05} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.scaleX = v; })} />
+                <NumberField label="偏移纵向缩放" value={part.offset.scaleY} step={0.05} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.scaleY = v; })} />
+              </div>
+            </>
+          ) : null}
+        </div>
+      ))}
     </section>
   );
 }

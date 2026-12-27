@@ -9,6 +9,8 @@
  *   VM 未物化时回退节点静态值；克隆叠加在其源对象之后（同 zIndex 时绘制在上层）。
  * - sceneType '3d'：若 module-3d 通过 setScene3DRenderer 注册了工厂，则该帧交给 3D 渲染器；
  *   否则由 2D 渲染器画『3D 模块未启用』占位。
+ * - 蒙皮多部件：若 module-animation 通过 setPartProvider 注册了部件 provider，对象节点
+ *   组装时回调取 RenderNodePart[]（世界坐标）挂到 RenderNode.parts；null/异常回退默认单造型。
  * - stats 为滑动窗口（60 帧）均值，onFrame 每帧回调快照给调试器/性能面板。
  */
 import {
@@ -24,7 +26,7 @@ import {
 } from '@failfish-studio/core';
 import { CameraManager, UI_OVERLAY_VIEW, type SceneCameras } from '../camera/camera-manager';
 import { BitmapCache, CanvasRenderer2D } from '../render/renderer-2d';
-import type { RenderFrame, RenderNode, RenderNodeBitmap, RenderOverlay, SceneRenderer } from '../render/renderer';
+import type { RenderFrame, RenderNode, RenderNodeBitmap, RenderNodePart, RenderOverlay, SceneRenderer } from '../render/renderer';
 import { childNodesByParent, composeWorldTransform, type WorldTransform } from '../render/scene-props';
 
 /**
@@ -69,6 +71,44 @@ export function setScene3DRenderer(factory: Scene3DRendererFactory): void {
 /** 卸载 3D 场景渲染器工厂（module-3d 卸载时调用）。 */
 export function clearScene3DRenderer(): void {
   scene3DRendererFactory = null;
+}
+
+// ---------- 部件 provider（蒙皮多部件渲染；模式仿照 setScene3DRenderer） ----------
+
+/**
+ * 部件位图解析器：assetId → 已解码位图（含造型逻辑宽高）。
+ * 由 SceneRuntime 按对象节点的造型表包装 BitmapCache 提供；未收录的 assetId /
+ * 位图未就绪时返回 null（provider 可让该部件先画占位框）。
+ */
+export interface PartBitmapResolver {
+  get(assetId: string): RenderNodeBitmap | null;
+}
+
+/**
+ * 部件 provider：为一个对象节点计算蒙皮多部件（世界坐标）。
+ * 返回 null 或空数组 → 该对象走默认单造型路径；抛错由 SceneRuntime 隔离
+ * （console.error 一次后静默回退默认路径，不影响其余对象与帧循环）。
+ */
+export type PartProvider = (
+  doc: ProjectDoc,
+  node: ObjectNode,
+  target: TargetApi | null,
+  bitmaps: PartBitmapResolver,
+) => RenderNodePart[] | null;
+
+let partProvider: PartProvider | null = null;
+let partProviderErrored = false;
+
+/** 注册部件 provider（module-animation 等蒙皮模块启用时调用；传 null 等同 clear）。 */
+export function setPartProvider(provider: PartProvider | null): void {
+  partProvider = provider;
+  partProviderErrored = false;
+}
+
+/** 卸载部件 provider（模块 dispose 时调用）。 */
+export function clearPartProvider(): void {
+  partProvider = null;
+  partProviderErrored = false;
 }
 
 const TURBO_STEP_BUDGET_MS = 12;
@@ -357,7 +397,7 @@ export class SceneRuntime {
       if (image !== null) bitmap = { source: image, w: costume.width, h: costume.height };
     }
     const ghost: number | undefined = t !== null ? t.effects['ghost'] : undefined;
-    return {
+    const renderNode: RenderNode = {
       id: t !== null ? t.id : node.id,
       name: t !== null ? t.name : node.name,
       worldX: world.x,
@@ -374,6 +414,39 @@ export class SceneRuntime {
       shape,
       bitmap,
       say: t !== null ? t.say : node.say,
+    };
+    this.attachParts(doc, node, t, renderNode);
+    return renderNode;
+  }
+
+  /**
+   * 蒙皮多部件（v2）：已注册 part provider 且对象可见时，向渲染节点挂 parts
+   * （渲染器逐部件绘制、跳过对象自身造型）。provider 返回 null/空数组或抛错
+   * （console.error 一次后静默）都走默认路径。
+   */
+  private attachParts(doc: ProjectDoc, node: ObjectNode, t: TargetApi | null, out: RenderNode): void {
+    if (partProvider === null || !out.visible) return;
+    try {
+      const provided = partProvider(doc, node, t, this.partBitmapResolver(doc, node));
+      if (provided !== null && provided.length > 0) out.parts = provided;
+    } catch (err) {
+      if (!partProviderErrored) {
+        partProviderErrored = true;
+        console.error('[scene-runtime] 部件 provider 异常，回退默认绘制', err);
+      }
+    }
+  }
+
+  /** 部件位图解析器：assetId → 造型尺寸 + 解码位图（尺寸取自该对象造型表；未收录/未就绪为 null）。 */
+  private partBitmapResolver(doc: ProjectDoc, node: ObjectNode): PartBitmapResolver {
+    return {
+      get: (assetId: string): RenderNodeBitmap | null => {
+        const costume = node.costumes.find((c) => c.assetId === assetId);
+        if (costume === undefined) return null;
+        const image = this.bitmapCache.get(assetId, doc.assets[assetId]?.data);
+        if (image === null) return null;
+        return { source: image, w: costume.width, h: costume.height };
+      },
     };
   }
 

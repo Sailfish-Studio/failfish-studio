@@ -2,7 +2,11 @@
   "name": "failfish-studio",
   "private": true,
   "packageManager": "bun@1.5.0",
-  "workspaces": ["packages/*", "apps/*", "plugins/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "plugins/*"
+  ],
   "scripts": {
     "scaffold": "bun tools/scaffold-packages.ts",
     "check:deps": "bun scripts/check-dependency-graph.ts",
@@ -11,7 +15,8 @@
     "test": "vitest run",
     "dev:editor": "bun run --cwd apps/editor dev",
     "dev:player": "bun run --cwd apps/player dev",
-    "ci": "bun run check:deps && bun run typecheck && bun run build && bun run test"
+    "ci": "bun run check:deps && bun run typecheck && bun run build && bun run test",
+    "deploy:pages": "bunx wrangler pages deploy apps/editor/dist --project-name=failfish-studio --branch=main --commit-dirty=true"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

@@ -7,9 +7,16 @@
  * 供 React 使用的部分（hooks）与纯函数分离；本文件不含 JSX。
  */
 import type { CSSProperties, RefCallback } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type MotionLevel = 'full' | 'reduced' | 'off';
+
+/**
+ * SSR 安全的 layout effect（服务端渲染退化为 useEffect，避免 React 警告）。
+ * 首帧可见类钩子（useViewportFade）需要在绘制前同步完成首次判定。
+ */
+export const useClientLayoutEffect: typeof useLayoutEffect =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** 读取动效级别：dataset.motion 显式值优先，否则以系统 prefers-reduced-motion 兜底。 */
 export function getMotionLevel(): MotionLevel {
@@ -188,9 +195,64 @@ export interface ViewportFadeHandle<T extends Element> {
   visible: boolean;
 }
 
+/** useViewportFade 的提前揭示量（与 IO rootMargin 一致）。 */
+export const VIEWPORT_FADE_MARGIN = 200;
+
+/** 几何矩形（getBoundingClientRect 的结构面；导出供纯函数测试）。 */
+export interface RectLike {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
+}
+
 /**
- * IntersectionObserver（rootMargin 200px）视口可见性。
- * 进入 → visible=true；离开 → false；再次进入重新触发 true。
+ * 纯几何：el 与 root 在 margin 阈值内相交（IO rootMargin 的同步近似）。
+ * 相交 = 两个矩形在四个方向上都存在（含 margin 扩张后的）重叠。
+ */
+export function rectsIntersectWithinMargin(el: RectLike, root: RectLike, margin: number): boolean {
+  return (
+    el.bottom > root.top - margin &&
+    el.top < root.bottom + margin &&
+    el.right > root.left - margin &&
+    el.left < root.right + margin
+  );
+}
+
+/**
+ * 同步可见性兜底：元素 rect 与「视口 + 全部滚动/裁剪祖先的 rect」均在
+ * rootMargin 阈值内相交才视为可见（IO root:null 裁剪语义的几何近似）。
+ *
+ * 为什么需要：IntersectionObserver 的首回调是异步任务 —— 挂载与回调之间文档
+ * 可能被滚走（如 headless 下挂载期间焦点元素触发自动滚动），导致挂载时就在
+ * 视口内的元素拿到 isIntersecting=false 且此后无交叉变化、永远不揭示。
+ * 观察建立时同步判定一次，不依赖回调时序；IO 建立后仍以 IO 为准。
+ */
+function isElementInRevealRange(el: Element): boolean {
+  if (typeof window === 'undefined') return true; // 无 window（SSR/测试态）降级：视为可见
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 && rect.height <= 0) return false; // 未布局/隐藏：交由 IO 判定
+  const clips: RectLike[] = [{ top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth }];
+  let node: Element | null = el.parentElement;
+  while (node !== null) {
+    const style = window.getComputedStyle(node);
+    const oy = style.overflowY;
+    const ox = style.overflowX;
+    // overflow auto/scroll/hidden 的祖先都是 IO 语义下的裁剪框
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden' || ox === 'auto' || ox === 'scroll' || ox === 'hidden') {
+      clips.push(node.getBoundingClientRect());
+    }
+    node = node.parentElement;
+  }
+  return clips.every((clip) => rectsIntersectWithinMargin(rect, clip, VIEWPORT_FADE_MARGIN));
+}
+
+/**
+ * IntersectionObserver（rootMargin 200px）视口可见性，带挂载期同步兜底。
+ * - 观察建立（layout effect，首帧绘制前）立即按几何相交判定一次：
+ *   挂载即在视口内的元素首帧 visible=true，不等 IO 首回调。
+ * - IO 建立后以 IO 为准：进入 → true；离开 → false；再次进入重新触发 true
+ *   （重播语义不变）。无 IntersectionObserver（降级路径）全部视为可见。
  * 是否按 visible 条件卸载内容由调用方决定。
  */
 export function useViewportFade<T extends Element>(): ViewportFadeHandle<T> {
@@ -199,13 +261,15 @@ export function useViewportFade<T extends Element>(): ViewportFadeHandle<T> {
   const setRef = useCallback((el: T | null): void => {
     elRef.current = el;
   }, []);
-  useEffect(() => {
+  useClientLayoutEffect(() => {
     const el = elRef.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
+      setVisible(true); // 降级：无 IO 全部可见
       return;
     }
+    // 同步兜底（绘制前）：不依赖 IO 回调时序；IO 首回调（异步任务）随后接管并纠偏
+    setVisible(isElementInRevealRange(el));
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) setVisible(entry.isIntersecting);

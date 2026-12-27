@@ -5,10 +5,10 @@
  * - query 过滤：按 spec 文本（含/不含 %占位）与 opcode，忽略大小写；搜索时全部分节强制展开。
  */
 import type { ResolvedBlockClass, BlockClassDefinition, BlockDefinition } from '@failfish-studio/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cx } from '../design/cx';
-import { getMotionLevel, useStaggerEnter, useViewportFade } from '../design/motion';
+import { getMotionLevel, useClientLayoutEffect, useStaggerEnter, useViewportFade } from '../design/motion';
 import { Icon } from '../components/Icon';
 import { EmptyState } from '../components/EmptyState';
 import { BlockView, type DynamicOptions } from './BlockView';
@@ -143,7 +143,10 @@ function PaletteSection({ resolved, blocks, collapsed, onToggle, dynamicOptions,
   const color = classDef.color ?? 'var(--ff-block-neutral)';
   const { ref: fadeRef, visible } = useViewportFade<HTMLElement>();
   const [revealed, setRevealed] = useState(false);
-  useEffect(() => {
+  // layout effect 锁存（绘制前）：useViewportFade 的同步兜底在同帧的 layout
+  // effect 里给出 visible=true，链式 setRevealed(true) → 积木挂载在首帧绘制前
+  // 完成，首节（挂载即在视口内）的积木首帧即渲染，不闪空占位。
+  useClientLayoutEffect(() => {
     if (visible) setRevealed(true);
   }, [visible]);
   const setRef = (el: HTMLElement | null): void => {
