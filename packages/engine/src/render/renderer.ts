@@ -1,10 +1,14 @@
 /**
  * 渲染层公共契约：RenderNode / RenderOverlay / RenderFrame / SceneRenderer。
  * 渲染器只消费本模块描述的帧数据，不接触工程文档与 VM。
+ * 另含命中检测纯函数（nodeHitAt / partHitAt）：拾取与绘制共用同一套
+ * 节点/部件变换约定（世界坐标逆变换到本地，矩形包围判定）。
  */
 import type { ProjectDoc, SceneNode, ShapeSpec } from '@failfish-studio/core';
 import type { CameraView2D } from '../camera/camera-2d';
 import type { CameraView3D } from '../camera/camera-3d';
+
+const DEG2RAD = Math.PI / 180;
 
 /** Canvas 2D 上下文（HTML 与 Offscreen 两种宿主环境的公共形状） */
 export type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -112,4 +116,62 @@ export interface SceneRenderer {
   resize(w: number, h: number, dpr: number): void;
   render(frame: RenderFrame): void;
   dispose(): void;
+}
+
+// ---------- 命中检测纯函数（拾取与绘制共用变换约定） ----------
+
+/**
+ * 世界坐标点是否命中单个蒙皮部件：点经部件逆变换（逆旋转、除缩放）落到
+ * 造型矩形内即命中。alpha ≤ 0 的部件（完全透明）不参与命中。
+ */
+export function partHitAt(part: RenderNodePart, wx: number, wy: number): boolean {
+  if ((part.alpha ?? 1) <= 0) return false; // 完全透明部件不可拾取
+  if (part.scaleX === 0 || part.scaleY === 0) return false; // 退化缩放无面积
+  const w = part.bitmap?.w ?? part.width ?? 0;
+  const h = part.bitmap?.h ?? part.height ?? 0;
+  if (w <= 0 || h <= 0) return false;
+  const rad = part.rotation * DEG2RAD;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = wx - part.x;
+  const dy = wy - part.y;
+  // 世界 → 部件本地：逆旋转（R(-ρ)）后除以缩放
+  const rx = dx * cos + dy * sin;
+  const ry = -dx * sin + dy * cos;
+  const lx = rx / part.scaleX;
+  const ly = ry / part.scaleY;
+  const hw = w / 2;
+  const hh = h / 2;
+  return lx >= -hw && lx <= hw && ly >= -hh && ly <= hh;
+}
+
+/**
+ * 世界坐标点是否命中节点（不含可见性/zIndex 判断，调用方负责）：
+ * - 蒙皮多部件节点：按各部件变换后的矩形逐个命中（部件可散布在对象自身
+ *   变换之外，命中任一部件即命中节点）；
+ * - 其余节点：按对象造型矩形（对象自身变换：旋转/缩放/大小百分比）。
+ */
+export function nodeHitAt(node: RenderNode, wx: number, wy: number): boolean {
+  if (node.parts !== undefined && node.parts.length > 0) {
+    for (const part of node.parts) {
+      if (partHitAt(part, wx, wy)) return true;
+    }
+    return false;
+  }
+  const effSx = (node.scaleX * node.size) / 100;
+  const effSy = (node.scaleY * node.size) / 100;
+  if (effSx === 0 || effSy === 0) return false;
+  const rad = node.rotation * DEG2RAD;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = wx - node.worldX;
+  const dy = wy - node.worldY;
+  // 世界 → 本地：逆旋转（R(-ρ)）后除以缩放
+  const rx = dx * cos + dy * sin;
+  const ry = -dx * sin + dy * cos;
+  const lx = rx / effSx;
+  const ly = ry / effSy;
+  const hw = node.width / 2;
+  const hh = node.height / 2;
+  return lx >= -hw && lx <= hw && ly >= -hh && ly <= hh;
 }

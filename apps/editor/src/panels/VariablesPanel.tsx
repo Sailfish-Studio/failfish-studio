@@ -2,6 +2,8 @@
  * 变量与列表管理：
  * - 变量表：名字 / ☁ 云标记 / 初始值（可编辑）/ 引用查看 / 删除；搜索过滤 + 多选批量删除。
  * - 列表：表 + 展开式条目编辑器（增删改、CSV 导入导出）。
+ * - 删除确认：单删变量/列表先弹 Dialog（正文含名字与积木引用影响提示），确认后执行；
+ *   其余操作（含批量删除）不变。
  * - 新建 Dialog：名字 + 是否云变量（云变量名自动 ☁ 前缀，界面提示）。
  * - 跨对象引用：遍历全部节点脚本，统计 %VAR/%LIST 引用块（按输入 spec 类型解析 fields），列出节点 / 积木定位。
  */
@@ -40,6 +42,7 @@ export function VariablesPanel(): ReactNode {
   const [newInitial, setNewInitial] = useState('');
   const [refsOf, setRefsOf] = useState<string | null>(null);
   const [expandedList, setExpandedList] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'variable' | 'list'; id: string; name: string; refs: number } | null>(null);
 
   const hub = getHub();
 
@@ -157,6 +160,19 @@ export function VariablesPanel(): ReactNode {
     setSelectedVars(new Set());
   };
 
+  // ---------- 删除确认 ----------
+
+  /** 删除前先弹 Dialog 确认（正文含名字与积木引用影响提示） */
+  const confirmDelete = (): void => {
+    const target = pendingDelete;
+    if (target === null) return;
+    projectActions.apply(target.kind === 'variable' ? '删除变量' : '删除列表', (d) => {
+      if (target.kind === 'variable') removeVariable(d, target.id);
+      else removeList(d, target.id);
+    });
+    setPendingDelete(null);
+  };
+
   return (
     <div className="ff-ed">
       <div className="ff-ed__bar">
@@ -237,9 +253,7 @@ export function VariablesPanel(): ReactNode {
                       });
                     }}
                     onDelete={() => {
-                      projectActions.apply('删除变量', (d) => {
-                        removeVariable(d, v.id);
-                      });
+                      setPendingDelete({ kind: 'variable', id: v.id, name: v.name, refs: (references.get(v.id) ?? []).length });
                     }}
                   />
                 ))
@@ -283,9 +297,7 @@ export function VariablesPanel(): ReactNode {
                       });
                     }}
                     onDelete={() => {
-                      projectActions.apply('删除列表', (d) => {
-                        removeList(d, l.id);
-                      });
+                      setPendingDelete({ kind: 'list', id: l.id, name: l.name, refs: (references.get(l.id) ?? []).length });
                     }}
                     onImportCsv={(file) => importCsv(l.id, file)}
                     onExportCsv={() => exportCsv(l.name, l.items)}
@@ -329,6 +341,34 @@ export function VariablesPanel(): ReactNode {
             </Button>
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        title={pendingDelete?.kind === 'list' ? '删除列表' : '删除变量'}
+        width={360}
+      >
+        {pendingDelete !== null ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p style={{ margin: 0 }}>
+              确定删除{pendingDelete.kind === 'list' ? '列表' : '变量'}「{pendingDelete.name}」？
+            </p>
+            <p style={{ margin: 0 }}>
+              {pendingDelete.refs > 0
+                ? `它正被 ${pendingDelete.refs} 处积木引用，删除后这些积木的引用将失效。`
+                : '当前没有积木引用它，可以放心删除。'}
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <Button variant="ghost" onClick={() => setPendingDelete(null)}>
+                取消
+              </Button>
+              <Button variant="danger" onClick={confirmDelete}>
+                删除
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Dialog>
     </div>
   );

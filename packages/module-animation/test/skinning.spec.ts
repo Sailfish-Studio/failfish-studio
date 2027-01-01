@@ -12,6 +12,8 @@
  * - engine 侧覆盖（覆盖方式说明，见各 describe）：
  *   · drawNodePartsTo：绘制路径抽出的纯函数，mock ctx 记录调用序列（部件顺序、
  *     逐部件变换、alpha 相乘、位图部件、对象本体造型未画、占位框）
+ *   · partHitAt / nodeHitAt / InputTracker.hitTest：部件拾取命中数学（变换后矩形、
+ *     旋转/缩放、alpha ≤ 0 部件不参与、蒙皮节点不按对象外框命中）
  *   · SceneRuntime buildFrame 集成（rAF 桩 + 假画布，ctx 为 null 走不到实际绘制，
  *     断言 parts 数组被传入 RenderNode）：register 后 parts 注入、provider 签名
  *     四参、dispose 后回退、provider 抛错隔离（console.error 一次）
@@ -22,11 +24,15 @@ import type { AnimationAsset, ObjectNode, ProjectDoc, TargetApi, Value } from '@
 import {
   clearPartProvider,
   drawNodePartsTo,
+  InputTracker,
+  nodeHitAt,
+  partHitAt,
   SceneRuntime,
   setPartProvider,
   type Context2D,
   type PartBitmapResolver,
   type RenderNode,
+  type RenderNodePart,
   type VMLike,
 } from '@failfish-studio/engine';
 import {
@@ -199,6 +205,18 @@ describe('validateSkeleton（parts/bindings）', () => {
     expect(validateSkeleton(empty).some((e) => e.includes('name 必须是非空字符串'))).toBe(true);
   });
 
+  it('部件 alpha（可选）：0..1 数字或缺省通过；越界 / 非数字报错', () => {
+    const ok = makeSkeletonV2();
+    ok.parts![0]!.alpha = 0;
+    ok.parts![1]!.alpha = 1;
+    expect(validateSkeleton(ok)).toEqual([]); // 未设置 alpha 的部件也不报错（缺省即合法）
+    for (const v of [-0.1, 1.5, '0.5']) {
+      const bad = makeSkeletonV2();
+      (bad.parts![0] as { alpha: unknown }).alpha = v;
+      expect(validateSkeleton(bad).some((e) => e.includes('alpha 必须是 0..1'))).toBe(true);
+    }
+  });
+
   it('bindings 非数组 / nodeId 为空', () => {
     const bad = { ...makeSkeletonV2(), bindings: 'x' } as unknown;
     expect(validateSkeleton(bad).some((e) => e.includes('bindings 必须是数组'))).toBe(true);
@@ -300,6 +318,15 @@ describe('computeNodeParts', () => {
     const doc = makeDoc(skel);
     const parts = computeNodeParts(doc, doc.nodes['obj1'] as ObjectNode, null, bitmapsStub, null);
     expect(parts![1]!.shape).toMatchObject({ kind: 'ellipse', fill: '#654321' });
+  });
+
+  it('部件 alpha 透传：SkeletonPart.alpha → RenderNodePart.alpha；缺省不带字段', () => {
+    const skel = makeSkeletonV2();
+    skel.parts![0]!.alpha = 0.5;
+    const doc = makeDoc(skel);
+    const parts = computeNodeParts(doc, doc.nodes['obj1'] as ObjectNode, null, bitmapsStub, null);
+    expect(parts![0]!.alpha).toBe(0.5);
+    expect(parts![1]!.alpha).toBeUndefined();
   });
 
   it('部件绑定缺失骨骼（数据不一致）→ 跳过该部件；全缺 → null', () => {
@@ -459,6 +486,139 @@ describe('AnimationService.partPoseOf / skinningPoseOf', () => {
     expect(mod.getSkinningService()).toBe(svc);
     svc.dispose();
     expect(mod.getSkinningService()).toBeNull();
+  });
+});
+
+// ---------- engine：蒙皮部件拾取（partHitAt / nodeHitAt / InputTracker.hitTest） ----------
+
+/** 构造部件（shape 占位路径与位图路径的命中矩形一致，用 width/height 断言数学） */
+const hitPart = (
+  x: number,
+  y: number,
+  rotation = 0,
+  scaleX = 1,
+  scaleY = 1,
+  w = 20,
+  h = 10,
+  alpha?: number,
+): RenderNodePart => ({
+  x,
+  y,
+  rotation,
+  scaleX,
+  scaleY,
+  width: w,
+  height: h,
+  ...(alpha !== undefined ? { alpha } : {}),
+});
+
+/** 底座节点（世界原点、大外框；parts 非空时拾取只看部件） */
+function hitNode(id: string, zIndex: number, parts: RenderNodePart[] | undefined): RenderNode {
+  const node = partsNode();
+  node.id = id;
+  node.name = id;
+  node.zIndex = zIndex;
+  node.width = 200;
+  node.height = 200;
+  node.parts = parts;
+  return node;
+}
+
+describe('engine partHitAt（单部件命中数学）', () => {
+  it('部件矩形内命中 / 边界闭合 / 矩形外未命中', () => {
+    const p = hitPart(100, 50, 0, 1, 1, 20, 10);
+    expect(partHitAt(p, 100, 50)).toBe(true); // 中心
+    expect(partHitAt(p, 110, 50)).toBe(true); // 右缘（半宽 10，闭区间）
+    expect(partHitAt(p, 100, 55)).toBe(true); // 上缘（半高 5）
+    expect(partHitAt(p, 110.01, 50)).toBe(false); // 略出右缘
+    expect(partHitAt(p, 0, 0)).toBe(false); // 远处
+  });
+
+  it('旋转部件按变换后矩形命中（逆时针 90° 后长轴竖直）', () => {
+    const p = hitPart(0, 0, 90, 1, 1, 40, 20); // 本地 x∈[-20,20]、y∈[-10,10]
+    expect(partHitAt(p, 0, 15)).toBe(true); // 世界 +y 方向落在旋转后的长轴上
+    expect(partHitAt(p, 15, 0)).toBe(false); // 旋转前才会命中的点（本地 x 轴方向）
+  });
+
+  it('缩放放大命中区（scaleX=2 → x 方向半宽翻倍）', () => {
+    const p = hitPart(0, 0, 0, 2, 1, 20, 10);
+    expect(partHitAt(p, 15, 0)).toBe(true);
+    expect(partHitAt(p, 0, 6)).toBe(false);
+  });
+
+  it('位图部件按 bitmap 尺寸命中', () => {
+    const p: RenderNodePart = {
+      x: 0,
+      y: 0,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      bitmap: { source: {} as CanvasImageSource, w: 30, h: 30 },
+    };
+    expect(partHitAt(p, 14, 0)).toBe(true);
+    expect(partHitAt(p, 16, 0)).toBe(false);
+  });
+
+  it('alpha ≤ 0 的部件不参与命中；0 < alpha ≤ 1 与缺省可命中', () => {
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 20, 10, 0), 0, 0)).toBe(false);
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 20, 10, -0.2), 0, 0)).toBe(false);
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 20, 10, 0.01), 0, 0)).toBe(true);
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 20, 10, 0.5), 0, 0)).toBe(true);
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 20, 10), 0, 0)).toBe(true);
+  });
+
+  it('无尺寸 / 退化缩放部件不命中', () => {
+    expect(partHitAt(hitPart(0, 0, 0, 1, 1, 0, 10), 0, 0)).toBe(false);
+    expect(partHitAt(hitPart(0, 0, 0, 0, 1, 20, 10), 0, 0)).toBe(false);
+  });
+});
+
+describe('engine nodeHitAt（节点级命中分发）', () => {
+  it('蒙皮节点按各部件矩形命中，而非对象外框', () => {
+    const node = hitNode('skinned', 1, [hitPart(100, 100, 0, 1, 1, 20, 20)]);
+    expect(nodeHitAt(node, 100, 100)).toBe(true); // 部件中心
+    expect(nodeHitAt(node, 0, 0)).toBe(false); // 对象外框内但无部件覆盖
+    expect(nodeHitAt(node, 90, 100)).toBe(true); // 部件左缘（闭区间）
+    expect(nodeHitAt(node, 89, 100)).toBe(false); // 略出部件左缘（半宽 10）
+  });
+
+  it('多部件命中任一即命中', () => {
+    const node = hitNode('two', 1, [hitPart(-50, 0, 0, 1, 1, 10, 10), hitPart(50, 0, 0, 1, 1, 10, 10)]);
+    expect(nodeHitAt(node, -50, 0)).toBe(true);
+    expect(nodeHitAt(node, 50, 0)).toBe(true);
+    expect(nodeHitAt(node, 0, 0)).toBe(false); // 两部件之间
+  });
+
+  it('无部件节点按对象造型矩形（原路径回归）', () => {
+    const node = hitNode('plain', 1, undefined);
+    expect(nodeHitAt(node, 0, 0)).toBe(true); // 对象中心（外框 200×200）
+    expect(nodeHitAt(node, 199, 0)).toBe(false); // 超出半宽 100
+  });
+});
+
+describe('engine InputTracker.hitTest（蒙皮部件拾取集成）', () => {
+  it('点击命中部件所在节点；对象外框内无部件处不命中', () => {
+    const tracker = new InputTracker();
+    const nodes = [hitNode('skinned', 1, [hitPart(100, 100, 0, 1, 1, 20, 20)])];
+    expect(tracker.hitTest(nodes, 100, 100)?.id).toBe('skinned');
+    expect(tracker.hitTest(nodes, 0, 0)).toBeNull();
+  });
+
+  it('alpha ≤ 0 部件不参与命中（alpha 0.5 可命中）', () => {
+    const tracker = new InputTracker();
+    const ghost = hitNode('ghost', 1, [hitPart(0, 0, 0, 1, 1, 40, 40, 0)]);
+    expect(tracker.hitTest([ghost], 0, 0)).toBeNull();
+    const half = hitNode('half', 1, [hitPart(0, 0, 0, 1, 1, 40, 40, 0.5)]);
+    expect(tracker.hitTest([half], 0, 0)?.id).toBe('half');
+  });
+
+  it('zIndex 顶层优先；不可见节点跳过', () => {
+    const tracker = new InputTracker();
+    const lower = hitNode('lower', 1, [hitPart(0, 0, 0, 1, 1, 40, 40)]);
+    const upper = hitNode('upper', 2, [hitPart(0, 0, 0, 1, 1, 40, 40)]);
+    expect(tracker.hitTest([lower, upper], 0, 0)?.id).toBe('upper');
+    const hidden = { ...upper, visible: false };
+    expect(tracker.hitTest([lower, hidden], 0, 0)?.id).toBe('lower');
   });
 });
 

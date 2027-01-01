@@ -1249,6 +1249,14 @@ function PartsBindingsEditor({
                 <NumberField label="偏移横向缩放" value={part.offset.scaleX} step={0.05} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.scaleX = v; })} />
                 <NumberField label="偏移纵向缩放" value={part.offset.scaleY} step={0.05} onChange={(v) => patchPart(i, '调整部件偏移', (p) => { p.offset.scaleY = v; })} />
               </div>
+              <NumberField
+                label="透明度（0..1，1 = 不透明）"
+                value={part.alpha ?? 1}
+                step={0.05}
+                min={0}
+                max={1}
+                onChange={(v) => patchPart(i, '调整部件透明度', (p) => { p.alpha = v; })}
+              />
             </>
           ) : null}
         </div>

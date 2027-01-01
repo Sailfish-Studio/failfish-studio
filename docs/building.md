@@ -42,7 +42,7 @@
 | engine | `@failfish-studio/engine` | 渲染、摄像机、音频、输入、场景运行时、WASM 桥 |
 | editor | `@failfish-studio/editor` | 状态、命令、历史、项目管理、模块来源加载、运行时组装、MCP |
 | ui | `@failfish-studio/ui` | 设计系统、动效原语、组件库、积木视觉 |
-| library | lib-2d-essentials / lib-math | 积木类类库（可装卸） |
+| library | lib-2d-essentials / lib-math / lib-physics / lib-synth | 积木类类库（可装卸） |
 | module | module-3d / module-shaders / module-animation | 可选模块（懒加载，失败隔离） |
 | packager | `@failfish-studio/packager` | 资源包构建、HTML/桌面/移动导出、runtime-boot |
 | plugin-api | `@failfish-studio/plugin-api` | 插件作者唯一公开入口 |

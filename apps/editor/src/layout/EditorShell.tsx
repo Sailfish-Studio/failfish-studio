@@ -1,9 +1,9 @@
 /**
  * 编辑器壳（三区布局）：TopBar + 桌面三栏（左 dock / 中央工作区 / 右 dock，
- * SplitPane 分隔）或移动布局；移动模式或开启移动辅助时挂载虚拟按键条。
+ * SplitPane 分隔）或移动布局（底部 tab 导航）；移动模式或开启移动辅助时挂载虚拟按键条。
  */
 import { useUiStore } from '@failfish-studio/editor';
-import { EmptyState, PanelHost, SplitPane } from '@failfish-studio/ui';
+import { cx, EmptyState, SplitPane, usePanelComponent } from '@failfish-studio/ui';
 import { MobileLayout } from '../mobile/MobileLayout';
 import { VirtualKeys } from '../mobile/VirtualKeys';
 import { DockPanel } from './DockPanel';
@@ -13,12 +13,14 @@ import { usePanelContributions } from './use-panel-contributions';
 /**
  * 中央工作区：只挂 edit.workspace 一个面板——其余 center 贡献（变量/造型/声音/
  * 模块面板 edit.shaders 等）由 WorkspacePanel 内部以 tab 组渲染，避免双重渲染。
+ * 直接挂载面板组件（不经 PanelHost accordion 卡片壳），扁平化不套框中框。
  */
 function CenterArea() {
-  const workspace = usePanelContributions().filter(
+  const workspace = usePanelContributions().find(
     (p) => p.placement === 'center' && p.id === 'edit.workspace',
   );
-  if (workspace.length === 0) {
+  const Workspace = usePanelComponent(workspace?.component ?? '');
+  if (workspace === undefined) {
     return (
       <EmptyState
         icon="grid"
@@ -27,7 +29,16 @@ function CenterArea() {
       />
     );
   }
-  return <PanelHost panels={workspace} placement="center" state={{ activePanel: 'edit.workspace' }} />;
+  if (Workspace === undefined) {
+    return (
+      <EmptyState
+        icon="grid"
+        title="工作区组件未注册"
+        description={`等待面板组件 ${workspace.component} 注册后此处自动填充。`}
+      />
+    );
+  }
+  return <Workspace />;
 }
 
 function DesktopLayout() {
@@ -56,7 +67,7 @@ export function EditorShell() {
   const mobileAssist = useUiStore((s) => s.settings.mobileAssistOnDesktop);
   const showVirtualKeys = mobileMode || mobileAssist;
   return (
-    <div className="ff-shell">
+    <div className={cx('ff-shell', mobileMode && 'ff-shell--mobile')}>
       <TopBar />
       <div className="ff-shell__body">{mobileMode ? <MobileLayout /> : <DesktopLayout />}</div>
       {showVirtualKeys ? <VirtualKeys /> : null}

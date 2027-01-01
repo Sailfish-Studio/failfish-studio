@@ -119,6 +119,8 @@ export interface SkeletonPart {
   /** 绑定骨骼 id */
   boneId: string;
   offset: SkeletonPartOffset;
+  /** 0..1 部件透明度（可选，缺省 1）；有效透明度 = 对象 ghost 映射 alpha × 部件 alpha。alpha ≤ 0 的部件不参与拾取 */
+  alpha?: number;
 }
 
 /** 骨架绑定（v2）：骨架驱动哪些对象节点（一个骨架可绑多个对象） */
@@ -172,8 +174,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  * 校验骨骼动画数据，返回中文错误信息列表（空数组 = 通过）。
  * 覆盖：骨骼父引用缺失/成环、clip 时长 > 0、关键帧 t ∈ [0, duration]、
  * 状态 clipId 引用、transition 指向存在状态（状态引用闭环）、初始状态存在；
- * v2 追加：parts 的 boneId 存在 / costumeIndex 非负整数 / offset 有限数值、
- * bindings 的 nodeId 非空（节点存在性由编辑器侧在有 doc 的地方校验）。
+ * v2 追加：parts 的 boneId 存在 / costumeIndex 非负整数 / offset 有限数值 /
+ * alpha（可选）为 0..1 数字、bindings 的 nodeId 非空（节点存在性由编辑器侧在有
+ * doc 的地方校验）。
  * /1 数据（无 parts/bindings 字段）不报错。
  */
 export function validateSkeleton(data: unknown): string[] {
@@ -269,6 +272,10 @@ export function validateSkeleton(data: unknown): string[] {
               errors.push(`${label}的 offset.${field} 必须是有限数字`);
             }
           }
+        }
+        const alpha = raw['alpha'];
+        if (alpha !== undefined && (!isFiniteNumber(alpha) || alpha < 0 || alpha > 1)) {
+          errors.push(`${label}的 alpha 必须是 0..1 之间的数字`);
         }
       });
     }

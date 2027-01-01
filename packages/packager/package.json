@@ -14,6 +14,8 @@
     "@failfish-studio/engine": "workspace:*",
     "@failfish-studio/lib-2d-essentials": "workspace:*",
     "@failfish-studio/lib-math": "workspace:*",
+    "@failfish-studio/lib-physics": "workspace:*",
+    "@failfish-studio/lib-synth": "workspace:*",
     "@failfish-studio/module-3d": "workspace:*",
     "@failfish-studio/module-shaders": "workspace:*",
     "@failfish-studio/module-animation": "workspace:*"

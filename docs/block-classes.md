@@ -55,8 +55,8 @@ export const MOTION2D_BLOCKS: BlockClassDefinition = {
 
 | 模板 | libraries | modules（声明写入 `doc.extensions`） |
 |---|---|---|
-| 2D 项目 | lib-2d-essentials、lib-math | （无） |
-| 3D 项目 | lib-2d-essentials、lib-math | module-3d、module-shaders、module-animation |
+| 2D 项目 | lib-2d-essentials、lib-math、lib-physics、lib-synth | （无） |
+| 3D 项目 | lib-2d-essentials、lib-math、lib-physics、lib-synth | module-3d、module-shaders、module-animation |
 | 空白项目 | （无） | （无） |
 
 模板只写**声明**（ModuleRef，`version: '*'` 跟随内置版本）；真正装载由注册表与宿主完成。播放器侧（`packager/runtime-boot`）按 `doc.libraries/extensions/plugins` 声明懒加载内置可选模块。
@@ -164,6 +164,8 @@ export const MOTION2D_BLOCKS: BlockClassDefinition = {
 
 - **lib-math**（已内置）：向量（`ff.vector`：长度/点积/角度/归一化/插值）、数学扩展（`ff.math`：幂/对数/e/弧度角度互转/最大最小/限制）、柏林噪声（`ff.noise`：确定性种子噪声）、字符串与正则（`ff.string`：按码点长度/取字符/查位置/替换/分段/正则匹配取组）。
 - **lib-2d-essentials**（已内置）：外观（说/想气泡、造型、特效、图层）、移动扩展（方向移动、按秒滑行、边缘反弹）、感知（按键/鼠标/计时器/日期时间/目标坐标）、声音、背景、外观·扩展。
+- **lib-physics**（已内置）：物理（`ff.physics`：物理开关、设置/改变 x/y 速度、重力/反弹/摩擦、速度/位置报告器、开启物理/已落地/碰到谓词、等待落地/碰到；状态经 `phys:` effects 桥，宿主帧循环逐帧积分）。
+- **lib-synth**（已内置）：合成器（`ff.synth`：播放音符/音调/和弦、设定节奏/波形、音名转频率、预设音效；发声经 `synth` 服务 → AudioEngine.playTone）。
 - 路线方向：3D 对象积木（module-3d 的 `ff.object3d`：网格移动/旋转/缩放、灯光强度/颜色）、着色器积木（module-shaders 的 `ff.shader`：后处理启停/强度）、动画积木（module-animation 的 `ff.animation`：播放/等待/状态机/信号），以及物理、音效等类库方向。
 
 ## 教程：写一个最小类库

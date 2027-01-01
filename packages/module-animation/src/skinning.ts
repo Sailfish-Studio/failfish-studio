@@ -15,7 +15,8 @@
  *    默认）→ 否则静态默认位姿；
  * 3. 每个部件：世界变换 = 骨骼世界位姿 ∘ 部件 offset；造型取对象造型表第
  *    costumeIndex 个（按对象实际造型数夹取），shape 直接引用、bitmap 经
- *    engine 传入的位图解析器（未就绪 → width/height 占位框）。
+ *    engine 传入的位图解析器（未就绪 → width/height 占位框）；
+ *    部件 alpha（可选）透传给 RenderNodePart（有效 alpha = 对象 alpha × 部件 alpha）。
  */
 import type { ObjectNode, ProjectDoc, TargetApi } from '@failfish-studio/core';
 import type { PartBitmapResolver, PartProvider, RenderNodePart } from '@failfish-studio/engine';
@@ -83,6 +84,8 @@ export function computeNodeParts(
     const costume = node.costumes[index];
     if (costume === undefined) continue;
     const out: RenderNodePart = { ...partWorldTransform(pose, part.offset) };
+    // 部件透明度透传（缺省 1；渲染时有效 alpha = 对象 alpha × 部件 alpha）
+    if (part.alpha !== undefined) out.alpha = part.alpha;
     if (costume.assetId !== undefined) {
       const bitmap = bitmaps.get(costume.assetId);
       if (bitmap !== null) out.bitmap = bitmap;

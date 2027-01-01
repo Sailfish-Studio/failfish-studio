@@ -101,6 +101,11 @@ html[data-motion='reduced'] .ff-splash {
   min-height: 0;
 }
 
+/* 移动模式：悬浮虚拟按键条上移，避开底部 tab 导航 */
+.ff-shell--mobile .ff-vkeys {
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
 .ff-shell__split {
   height: 100%;
 }
@@ -112,26 +117,38 @@ html[data-motion='reduced'] .ff-splash {
   flex-direction: column;
 }
 
-/* ---------- TopBar ---------- */
+/* ---------- TopBar（三段式 48px） ---------- */
 
 .ff-topbar {
   flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ff-space-3);
+  height: 48px;
+  padding: 0 var(--ff-space-3);
   border-bottom: 1px solid var(--ff-border);
   background: var(--ff-surface);
 }
 
-.ff-topbar__toolbar {
+.ff-topbar__left {
   display: flex;
   align-items: center;
   gap: var(--ff-space-2);
-  padding: var(--ff-space-2) var(--ff-space-3);
-  min-height: 48px;
+  min-width: 0;
+}
+
+.ff-topbar__logo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
 }
 
 .ff-topbar__project {
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  align-items: center;
+  gap: var(--ff-space-1);
   min-width: 0;
 }
 
@@ -144,7 +161,7 @@ html[data-motion='reduced'] .ff-splash {
   border-radius: var(--ff-radius-sm);
   padding: 4px 6px;
   min-width: 80px;
-  max-width: 280px;
+  max-width: 240px;
 }
 
 .ff-topbar__name:hover {
@@ -156,45 +173,73 @@ html[data-motion='reduced'] .ff-splash {
   outline: none;
 }
 
+/* dirty 圆点（未保存标记） */
 .ff-topbar__dirty {
-  color: var(--ff-warning);
-  font-weight: 700;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ff-radius-full);
+  background: var(--ff-danger);
 }
 
-.ff-topbar__spacer {
-  flex: 1;
+.ff-topbar__center {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-space-1);
+}
+
+.ff-topbar__right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ff-space-2);
+}
+
+.ff-topbar__sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--ff-border-faint);
 }
 
 .ff-topbar__menu-label {
-  padding: 0 var(--ff-space-2);
-  font-size: var(--ff-font-size-sm);
+  font-size: var(--ff-font-size-md);
+  line-height: 1;
 }
 
 /* ---------- Dock ---------- */
 
+/* 扁平化：dock 不再描边（SplitPane 分隔条即区域边界），区域用色阶区分 */
 .ff-dock {
   display: flex;
+  flex-direction: column;
   height: 100%;
   min-width: 0;
   min-height: 0;
   background: var(--ff-surface);
 }
 
-.ff-dock--left {
-  border-right: 1px solid var(--ff-border);
-}
-
-.ff-dock--right {
-  border-left: 1px solid var(--ff-border);
-}
-
-.ff-dock__rail {
+/* 顶部「面板」下拉条（原左侧图标导轨条已移除） */
+.ff-dock__head {
   flex: none;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: var(--ff-space-1);
-  border-right: 1px solid var(--ff-border);
+  justify-content: flex-end;
+  padding: 2px var(--ff-space-1);
+  background: var(--ff-raised);
+}
+
+.ff-dock--left .ff-dock__head {
+  justify-content: flex-start;
+}
+
+.ff-dock__head .ff-menu__trigger {
+  width: auto;
+  min-width: 32px;
+  gap: var(--ff-space-1);
+  padding: 0 var(--ff-space-2);
+  font-size: var(--ff-font-size-sm);
+  color: var(--ff-text-muted);
 }
 
 .ff-dock__content {
@@ -637,19 +682,26 @@ html[data-motion='reduced'] .ff-splash {
   flex-wrap: wrap;
 }
 
-.ff-pm__ios-hint {
-  margin: 0;
+/* 底部 PWA 安装提示条（可安装横幅 / iOS 添加到主屏幕说明） */
+.ff-pm__installbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ff-space-3);
+  flex-wrap: wrap;
   padding: var(--ff-space-2) var(--ff-space-5);
-  font-size: var(--ff-font-size-sm);
-  color: var(--ff-text-muted);
+  border-top: 1px solid var(--ff-border);
   background: var(--ff-surface);
-  border-bottom: 1px solid var(--ff-border);
 }
 
-.ff-pm__tabs {
-  padding: var(--ff-space-2) var(--ff-space-5) 0;
-  border-bottom: 1px solid var(--ff-border);
-  background: var(--ff-surface);
+.ff-pm__installbar-text {
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: var(--ff-font-size-sm);
+  color: var(--ff-text-muted);
 }
 
 .ff-pm__main {
@@ -823,48 +875,37 @@ html[data-motion='reduced'] .ff-splash {
   line-height: 1;
 }
 
-/* 示例卡 */
+/* 示例卡（与项目卡同网格混排，带「示例」徽标与虚线描边） */
 
-.ff-pm__samples {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--ff-space-3);
+.ff-pm-card--sample {
+  border-style: dashed;
+  border-color: var(--ff-border-strong);
 }
 
-.ff-pm-sample {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ff-space-2);
-  padding: var(--ff-space-4);
-  min-height: 44px;
-  font: inherit;
-  color: var(--ff-text);
-  text-align: left;
-  background: var(--ff-surface);
-  border: 1px dashed var(--ff-border-strong);
-  border-radius: var(--ff-radius-md);
-  cursor: pointer;
-}
-
-.ff-pm-sample:hover {
+.ff-pm-card--sample:hover {
   border-color: var(--ff-accent);
   border-style: solid;
 }
 
-.ff-pm-sample__icon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--ff-radius-full);
-  background: var(--ff-accent);
-  color: var(--ff-on-accent-strong);
+.ff-pm-thumb--sample {
+  background: color-mix(in srgb, var(--ff-accent) 10%, var(--ff-surface));
+  color: var(--ff-accent-strong);
 }
 
-.ff-pm-sample__desc {
+.ff-pm-card__desc {
   font-size: var(--ff-font-size-sm);
   color: var(--ff-text-muted);
   line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 顶栏回收站切换（按下态高亮） */
+.ff-pm__trash-toggle--on {
+  color: var(--ff-accent-strong);
+  background: color-mix(in srgb, var(--ff-accent) 14%, transparent);
 }
 
 /* 回收站 */
@@ -990,93 +1031,58 @@ html[data-motion='reduced'] .ff-splash {
 }
 
 /* ==========================================================================
-   移动布局
+   移动布局（底部 tab 导航：单面板全屏切换）
    ========================================================================== */
 
 .ff-mobile {
   height: 100%;
   min-height: 0;
   display: flex;
-}
-
-.ff-mobile--portrait {
   flex-direction: column;
 }
 
-.ff-mobile__stage {
+.ff-mobile__view {
   flex: 1;
   min-height: 0;
-  padding: var(--ff-space-2);
   display: flex;
   flex-direction: column;
+  padding: var(--ff-space-2);
 }
 
-.ff-mobile--portrait .ff-mobile__stage {
-  flex: 1 1 auto;
+.ff-mobile__view > * {
+  flex: 1;
+  min-height: 0;
 }
 
-.ff-mobile__drawer {
+/* 底部 tab 导航（触屏目标 ≥44px，含安全区留白） */
+.ff-mobile__nav {
   flex: none;
   display: flex;
-  flex-direction: column;
-  max-height: 55%;
-  border-top: 1px solid var(--ff-border);
   background: var(--ff-surface);
-  border-radius: var(--ff-radius-lg) var(--ff-radius-lg) 0 0;
-  box-shadow: var(--ff-shadow-2);
+  border-top: 1px solid var(--ff-border-faint);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.ff-mobile__drawer-toggle {
+.ff-mobile__nav-btn {
+  flex: 1;
+  min-width: 44px;
+  min-height: 52px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--ff-space-2);
-  min-height: 44px;
+  gap: 3px;
   font: inherit;
-  font-size: var(--ff-font-size-sm);
+  font-size: var(--ff-font-size-xs);
+  font-weight: 600;
   color: var(--ff-text-muted);
-  background: var(--ff-raised);
+  background: transparent;
   border: none;
-  border-radius: var(--ff-radius-lg) var(--ff-radius-lg) 0 0;
   cursor: pointer;
 }
 
-.ff-mobile__tabs {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.ff-mobile__panel {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--ff-space-2);
-}
-
-.ff-mobile--landscape {
-  flex-direction: row;
-}
-
-.ff-mobile--landscape .ff-mobile__stage {
-  flex: 1 1 50%;
-  min-width: 0;
-}
-
-.ff-mobile--landscape .ff-mobile__side {
-  flex: 1 1 50%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--ff-border);
-}
-
-.ff-mobile--landscape .ff-mobile__drawer {
-  flex: 1;
-  max-height: none;
-  border-top: none;
-  border-radius: 0;
-  box-shadow: none;
+.ff-mobile__nav-btn--active {
+  color: var(--ff-accent-strong);
 }
 
 /* ==========================================================================
@@ -1138,11 +1144,19 @@ html[data-motion='reduced'] .ff-splash {
 @media (pointer: coarse) {
   .ff-pm-recent,
   .ff-pm-card__open,
-  .ff-pm-sample,
   .ff-pm-trash-row,
   .ff-newproject__card,
-  .ff-mobile__drawer-toggle,
   .ff-history__row {
+    min-height: 44px;
+  }
+
+  .ff-topbar__name {
+    min-height: 44px;
+  }
+
+  .ff-dock__head .ff-menu__trigger {
+    width: auto;
+    min-width: 44px;
     min-height: 44px;
   }
 

@@ -64,9 +64,9 @@ README-占位说明.txt 占位模板（无宿主文件时）自动生成的说�
 
 ```
 解析资源包（parsePack → packToDoc，可读中文错误页）
-→ 注册表（registerEngine + core-blocks + 内置类库 lib-2d-essentials / lib-math）
+→ 注册表（registerEngine + core-blocks + 内置类库 lib-2d-essentials / lib-math / lib-physics / lib-synth）
 → 按 doc 声明懒加载可选模块（module-3d / module-shaders / module-animation；失败只记录，继续 2D）
-→ VirtualMachine + 音频/舞台服务（vm.services）
+→ VirtualMachine + 音频/舞台/合成器/物理服务（vm.services）
 → 全屏 letterbox 舞台（保持宽高比黑边）+ 输入（键盘 → vm.setKeyPressed；指针 → 世界坐标）
 → SceneRuntime 启动 + 绿旗自动启动 + 全屏按钮 + 错误边界（window.onerror 横幅，不白屏）
 ```

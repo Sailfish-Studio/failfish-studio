@@ -14,7 +14,7 @@
 | ui | `ui` | core, editor（**禁止 engine**） |
 | 类库 lib-* | `library` | core |
 | 可选模块 module-* | `module` | core, engine, ui（模块自带 .tsx 面板，统一走设计系统） |
-| packager | `packager` | core, engine, 类库 lib-2d-essentials / lib-math, 可选模块 module-3d / module-shaders / module-animation（导出运行时引导 runtime-boot：HTML 导出与桌面/移动宿主共用） |
+| packager | `packager` | core, engine, 类库 lib-2d-essentials / lib-math / lib-physics / lib-synth, 可选模块 module-3d / module-shaders / module-animation（导出运行时引导 runtime-boot：HTML 导出与桌面/移动宿主共用） |
 | plugin-api | `plugin-api` | core, engine, editor |
 | apps/* | `app` | 任意内部包（仅根入口） |
 | plugins/* | `plugin` | 仅 plugin-api |

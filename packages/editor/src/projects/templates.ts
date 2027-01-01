@@ -19,15 +19,15 @@ export const PROJECT_TEMPLATES: TemplateDef[] = [
   {
     kind: '2d',
     title: '2D 项目',
-    description: '平面场景 + 2D 摄像机，含 2D 基础类库与数学库。',
-    libraries: ['lib-2d-essentials', 'lib-math'],
+    description: '平面场景 + 2D 摄像机，含 2D 基础/数学/物理/合成器类库。',
+    libraries: ['lib-2d-essentials', 'lib-math', 'lib-physics', 'lib-synth'],
     modules: [],
   },
   {
     kind: '3d',
     title: '3D 项目',
-    description: '透视 3D 场景，含 2D 基础/数学类库与 3D、着色器、动画可选模块。',
-    libraries: ['lib-2d-essentials', 'lib-math'],
+    description: '透视 3D 场景，含 2D 基础/数学/物理/合成器类库与 3D、着色器、动画可选模块。',
+    libraries: ['lib-2d-essentials', 'lib-math', 'lib-physics', 'lib-synth'],
     modules: ['module-3d', 'module-shaders', 'module-animation'],
   },
   {

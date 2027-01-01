@@ -7,11 +7,12 @@
 
 export const TOKENS_CSS = `:root {
   /* 语义色（亮色） */
-  --ff-surface: #ffffff;
-  --ff-raised: #f4f6fa;
+  --ff-surface: #fafbfd;
+  --ff-raised: #f1f4f9;
   --ff-surface-hover: #e9edf5;
   --ff-surface-active: #dde3ee;
-  --ff-border: #c9d2e0;
+  --ff-border: #d8dfe9;
+  --ff-border-faint: #e9eef5;
   --ff-border-strong: #9aa8bd;
   --ff-text: #1b2434;
   --ff-text-muted: #52607a;
@@ -69,7 +70,7 @@ export const TOKENS_CSS = `:root {
   --ff-radius-full: 999px;
 
   /* 阴影 */
-  --ff-shadow-1: 0 1px 2px rgba(9, 14, 26, 0.14);
+  --ff-shadow-1: 0 1px 2px rgba(9, 14, 26, 0.08);
   --ff-shadow-2: 0 2px 8px rgba(9, 14, 26, 0.16);
   --ff-shadow-3: 0 8px 28px rgba(9, 14, 26, 0.22);
 
@@ -96,6 +97,7 @@ export const TOKENS_CSS = `:root {
   --ff-surface-hover: #222b3d;
   --ff-surface-active: #2a3448;
   --ff-border: #2c3648;
+  --ff-border-faint: #232d3e;
   --ff-border-strong: #46536b;
   --ff-text: #e7ecf5;
   --ff-text-muted: #a3adc2;

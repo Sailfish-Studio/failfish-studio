@@ -57,7 +57,7 @@ export function WorkspacePanel(): ReactNode {
   );
 
   const tabs: TabItem[] = [
-    { id: 'blocks', label: '积木', icon: 'cube' },
+    { id: 'blocks', label: '脚本', icon: 'cube' },
     ...centerPanels.map((p) => ({ id: p.id, label: p.title, icon: iconOf(p.icon) })),
   ];
 

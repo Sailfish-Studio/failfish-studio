@@ -305,14 +305,14 @@ export function ShaderEditorPanel(): ReactNode {
         </Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr 220px', gap: 12, minHeight: 320 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr) 220px', gap: 12, minHeight: 320 }}>
         {/* 左：列表 */}
         <section>
           <h4 style={titleStyle}>着色器（{shaders.length}）</h4>
           {shaders.length === 0 ? (
             <span style={{ fontSize: 12, opacity: 0.7 }}>暂无着色器</span>
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
               {shaders.map((s) => (
                 <li
                   key={s.id}
@@ -336,7 +336,7 @@ export function ShaderEditorPanel(): ReactNode {
             </ul>
           )}
           <h4 style={{ ...titleStyle, marginTop: 12 }}>内置库</h4>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
             {BUILTIN_SHADERS.map((b) => (
               <li key={b.key} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</span>
@@ -458,7 +458,7 @@ export function ShaderEditorPanel(): ReactNode {
                 />
               </div>
               {compile.kind === 'error' ? (
-                <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 2, maxHeight: 96, overflow: 'auto' }}>
+                <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, maxHeight: 96, overflow: 'auto' }}>
                   {compile.errors.map((e, i) => (
                     <li key={i}>
                       <button
@@ -489,7 +489,7 @@ export function ShaderEditorPanel(): ReactNode {
           ) : (
             <>
               {draft.params.map((param, index) => (
-                <div key={index} style={{ display: 'grid', gap: 4, padding: '6px 0', borderBottom: '1px solid var(--ff-border, #e2e8f0)' }}>
+                <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, padding: '6px 0', borderBottom: '1px solid var(--ff-border, #e2e8f0)' }}>
                   <TextField
                     label="名称"
                     value={param.name}

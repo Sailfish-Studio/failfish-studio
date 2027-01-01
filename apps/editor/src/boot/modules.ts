@@ -3,7 +3,8 @@
  *
  * Hub 单例来自 src/services/hub.ts（面板/运行时代码共用的唯一 RegistryHub 来源，
  * 其内部已幂等注册 core-blocks 与 engine）。本文件在其上补齐壳层装配：
- * 两个内置类库（lib-*）→ 可选模块懒加载入口 → 命令贡献同步。
+ * 四个内置类库（lib-2d-essentials / lib-math / lib-physics / lib-synth）→
+ * 可选模块懒加载入口 → 命令贡献同步。
  *
  * core 的 editor 包没有导出 getHub（见 packages/editor/src/index.ts），
  * app 层统一注册表因此以 services/hub.ts 的单例为准。
@@ -12,6 +13,8 @@ import type { LoadableModule } from '@failfish-studio/core';
 import { syncCommandContributions, commandRegistry, useProjectStore, useUiStore } from '@failfish-studio/editor';
 import { registerLibrary as register2dEssentials } from '@failfish-studio/lib-2d-essentials';
 import { registerLibrary as registerMath } from '@failfish-studio/lib-math';
+import { registerLibrary as registerPhysics } from '@failfish-studio/lib-physics';
+import { registerLibrary as registerSynth } from '@failfish-studio/lib-synth';
 import { registerPanelComponent } from '@failfish-studio/ui';
 import { getHub } from '../services/hub';
 
@@ -93,6 +96,8 @@ export function bootModules(): ReturnType<typeof getHub> {
   // 内置类库（lib-*；stub 时期注册 0 个类，不报错）
   register2dEssentials(hub);
   registerMath(hub);
+  registerPhysics(hub);
+  registerSynth(hub);
   // 可选模块的懒加载入口 + 占位清单
   hub.modules.setEntryResolver((id) => LAZY_ENTRIES[id]);
   for (const manifest of LAZY_MANIFESTS) {

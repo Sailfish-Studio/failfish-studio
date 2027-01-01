@@ -336,14 +336,14 @@ describe('项目模板', () => {
     expect(PROJECT_TEMPLATES.map((t) => t.kind).sort()).toEqual(['2d', '3d', 'blank']);
     const t3d = PROJECT_TEMPLATES.find((t) => t.kind === '3d')!;
     expect(t3d.modules).toEqual(['module-3d', 'module-shaders', 'module-animation']);
-    expect(t3d.libraries).toEqual(['lib-2d-essentials', 'lib-math']);
+    expect(t3d.libraries).toEqual(['lib-2d-essentials', 'lib-math', 'lib-physics', 'lib-synth']);
   });
 
   it('createFromTemplate("3d")：模块声明写入 doc.extensions（source builtin），类库写入 doc.libraries', () => {
     const doc = createFromTemplate('3d', '三维工程');
     expect(doc.extensions.map((e) => e.id).sort()).toEqual(['module-3d', 'module-animation', 'module-shaders']);
     expect(doc.extensions.every((e) => e.source === 'builtin')).toBe(true);
-    expect(doc.libraries.map((l) => l.id).sort()).toEqual(['lib-2d-essentials', 'lib-math']);
+    expect(doc.libraries.map((l) => l.id).sort()).toEqual(['lib-2d-essentials', 'lib-math', 'lib-physics', 'lib-synth']);
     // 3D 模板场景为 3d + 透视摄像机
     const scene = doc.nodes[doc.rootScenes[0]!]!;
     expect(isSceneNode(scene) ? scene.sceneType : '').toBe('3d');
@@ -352,7 +352,7 @@ describe('项目模板', () => {
   it('createFromTemplate("2d") 不带模块声明；blank 全空', () => {
     const doc2d = createFromTemplate('2d', '二维');
     expect(doc2d.extensions).toEqual([]);
-    expect(doc2d.libraries.map((l) => l.id).sort()).toEqual(['lib-2d-essentials', 'lib-math']);
+    expect(doc2d.libraries.map((l) => l.id).sort()).toEqual(['lib-2d-essentials', 'lib-math', 'lib-physics', 'lib-synth']);
     const docBlank = createFromTemplate('blank', '空白');
     expect(docBlank.extensions).toEqual([]);
     expect(docBlank.libraries).toEqual([]);
@@ -364,6 +364,6 @@ describe('项目模板', () => {
     // 再套一次同模板
     const again = createFromTemplate('3d', '三维');
     expect(again.extensions.length).toBe(before);
-    expect(doc.libraries.length).toBe(2);
+    expect(doc.libraries.length).toBe(4);
   });
 });

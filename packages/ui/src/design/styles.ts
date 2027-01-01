@@ -276,17 +276,15 @@ textarea.ff-input { height: auto; padding: var(--ff-space-2) var(--ff-space-3); 
 
 /* ---------- Panel / Dialog ---------- */
 
+/* 扁平化：面板不再套卡片壳（无边框/圆角/卡片头底色），区域用 surface/raised 色阶区分 */
 .ff-panel {
   display: flex; flex-direction: column; min-height: 0;
-  background: var(--ff-surface); border: 1px solid var(--ff-border);
-  border-radius: var(--ff-radius-md); overflow: hidden;
+  background: var(--ff-surface);
 }
 .ff-panel__head {
   display: flex; align-items: center; gap: var(--ff-space-2);
-  padding: var(--ff-space-2) var(--ff-space-3); background: var(--ff-raised);
-  border-bottom: 1px solid var(--ff-border); flex: none;
+  padding: var(--ff-space-2) var(--ff-space-3); flex: none;
 }
-.ff-panel--collapsed .ff-panel__head { border-bottom-color: transparent; }
 .ff-panel__title { font-size: var(--ff-font-size-sm); font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ff-panel__actions { display: flex; align-items: center; gap: var(--ff-space-1); }
 .ff-panel__body { padding: var(--ff-space-3); overflow: auto; flex: 1; min-height: 0; }
@@ -300,7 +298,7 @@ textarea.ff-input { height: auto; padding: var(--ff-space-2) var(--ff-space-3); 
   display: grid; place-items: center; padding: var(--ff-space-5);
 }
 .ff-dialog {
-  width: min(560px, 100%); max-height: calc(100vh - 64px);
+  width: min(560px, 100%); max-width: calc(100vw - 48px); max-height: calc(100vh - 64px);
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--ff-surface); color: var(--ff-text);
   border: 1px solid var(--ff-border); border-radius: var(--ff-radius-lg);
@@ -484,7 +482,6 @@ textarea.ff-input { height: auto; padding: var(--ff-space-2) var(--ff-space-3); 
 .ff-palette__rail {
   width: 148px; flex: none; overflow-y: auto;
   padding: var(--ff-space-2); background: var(--ff-raised);
-  border-right: 1px solid var(--ff-border);
   display: flex; flex-direction: column; gap: var(--ff-space-1);
 }
 .ff-palette__chip {
@@ -514,13 +511,13 @@ textarea.ff-input { height: auto; padding: var(--ff-space-2) var(--ff-space-3); 
 /* ---------- PanelHost ---------- */
 
 .ff-panel-host { display: flex; height: 100%; min-height: 0; background: var(--ff-surface); overflow: hidden; }
+/* 扁平化：导航轨靠 raised 背景色阶与内容区分，不再描边 */
 .ff-panel-host__rail {
   display: flex; flex-direction: column; gap: var(--ff-space-1);
   width: 160px; flex: none; overflow-y: auto;
   padding: var(--ff-space-2); background: var(--ff-raised);
-  border-right: 1px solid var(--ff-border);
 }
-.ff-panel-host--right .ff-panel-host__rail { order: 2; border-right: none; border-left: 1px solid var(--ff-border); }
+.ff-panel-host--right .ff-panel-host__rail { order: 2; }
 .ff-panel-host__rail-btn {
   display: flex; align-items: center; gap: var(--ff-space-2); width: 100%;
   padding: var(--ff-space-2); min-height: 36px;

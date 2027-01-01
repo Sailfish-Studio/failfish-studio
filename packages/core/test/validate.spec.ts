@@ -8,6 +8,7 @@ import {
   isSceneNode,
   validateProject,
   type Block,
+  type CameraProps,
   type ProjectDoc,
   type ProjectNode,
   type Script,
@@ -213,6 +214,28 @@ describe('摄像机', () => {
       }),
       'camera.follow-missing',
     );
+  });
+
+  it('camera.bounds-invalid：边界交叉报错；null / 缺省 / 单边 / 正常值容忍', () => {
+    const setBounds = (bounds: CameraProps['bounds']): ProjectDoc =>
+      badDoc((d) => {
+        const cam = d.nodes['ff_node_camera_main']!;
+        if (cam.type !== 'camera') throw new Error('不是摄像机');
+        cam.props.bounds = bounds;
+      });
+    // 交叉边界报错（x / y 各一）
+    expectHasCode(setBounds({ minX: 10, maxX: -10 }), 'camera.bounds-invalid');
+    expectHasCode(setBounds({ minY: 20, maxY: -20 }), 'camera.bounds-invalid');
+    // 合法：null、单边缺省、正常矩形
+    expect(codes(setBounds(null))).toEqual([]);
+    expect(codes(setBounds({ minX: -100 }))).toEqual([]);
+    expect(codes(setBounds({ minX: -240, maxX: 240, minY: -180, maxY: 180 }))).toEqual([]);
+    // 旧工程缺省字段（props 上无 bounds 键）容忍
+    const legacy = badDoc(() => {});
+    const cam = legacy.nodes['ff_node_camera_main']!;
+    if (cam.type !== 'camera') throw new Error('不是摄像机');
+    delete (cam.props as Partial<CameraProps>).bounds;
+    expect(codes(legacy)).toEqual([]);
   });
 });
 

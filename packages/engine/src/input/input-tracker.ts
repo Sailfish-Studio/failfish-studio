@@ -17,13 +17,12 @@
  * 命中检测（hitTest）：
  * - 提供 view2d 时 x/y 视为画布逻辑坐标（左上原点），先经 screenToWorld 换算（用 attach
  *   时记录的舞台尺寸）；否则 x/y 直接视为世界坐标。
- * - 世界坐标 → 节点本地逆变换（逆旋转、除缩放），按 zIndex 顶层优先返回第一个命中的
- *   可见节点。
+ * - 命中判定经 render 层纯函数 nodeHitAt：世界坐标 → 节点本地逆变换（逆旋转、除缩放）
+ *   后按造型矩形判定；蒙皮多部件节点按各部件变换后的矩形逐个命中（alpha ≤ 0 的部件
+ *   不参与）。按 zIndex 顶层优先返回第一个命中的可见节点。
  */
 import { Camera2D, type CameraView2D } from '../camera/camera-2d';
-import type { RenderNode } from '../render/renderer';
-
-const DEG2RAD = Math.PI / 180;
+import { nodeHitAt, type RenderNode } from '../render/renderer';
 
 export interface PointerSample {
   /** 世界坐标（舞台中心为原点，+y 向上） */
@@ -126,6 +125,7 @@ export class InputTracker {
 
   /**
    * 命中检测：返回覆盖 (x, y) 的最顶层可见节点。
+   * 蒙皮多部件节点按各部件变换后的矩形命中（alpha ≤ 0 部件不参与），判定见 nodeHitAt。
    * @param view2d 提供时 x/y 为画布逻辑坐标（左上原点），先换算为世界坐标；否则已是世界坐标。
    */
   hitTest(nodes: readonly RenderNode[], x: number, y: number, view2d?: CameraView2D): RenderNode | null {
@@ -140,22 +140,7 @@ export class InputTracker {
     const sorted = [...nodes].sort((a, b) => b.zIndex - a.zIndex);
     for (const n of sorted) {
       if (!n.visible) continue;
-      const effSx = (n.scaleX * n.size) / 100;
-      const effSy = (n.scaleY * n.size) / 100;
-      if (effSx === 0 || effSy === 0) continue;
-      const rad = n.rotation * DEG2RAD;
-      const cos = Math.cos(rad);
-      const sin = Math.sin(rad);
-      const dx = wx - n.worldX;
-      const dy = wy - n.worldY;
-      // 世界 → 本地：逆旋转（R(-ρ)）后除以缩放
-      const rx = dx * cos + dy * sin;
-      const ry = -dx * sin + dy * cos;
-      const lx = rx / effSx;
-      const ly = ry / effSy;
-      const hw = n.width / 2;
-      const hh = n.height / 2;
-      if (lx >= -hw && lx <= hw && ly >= -hh && ly <= hh) return n;
+      if (nodeHitAt(n, wx, wy)) return n;
     }
     return null;
   }

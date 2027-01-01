@@ -26,6 +26,8 @@
         "@failfish-studio/engine": "workspace:*",
         "@failfish-studio/lib-2d-essentials": "workspace:*",
         "@failfish-studio/lib-math": "workspace:*",
+        "@failfish-studio/lib-physics": "workspace:*",
+        "@failfish-studio/lib-synth": "workspace:*",
         "@failfish-studio/module-3d": "workspace:*",
         "@failfish-studio/module-animation": "workspace:*",
         "@failfish-studio/module-shaders": "workspace:*",
@@ -86,6 +88,20 @@
         "@failfish-studio/core": "workspace:*",
       },
     },
+    "packages/lib-physics": {
+      "name": "@failfish-studio/lib-physics",
+      "version": "0.1.0",
+      "dependencies": {
+        "@failfish-studio/core": "workspace:*",
+      },
+    },
+    "packages/lib-synth": {
+      "name": "@failfish-studio/lib-synth",
+      "version": "0.1.0",
+      "dependencies": {
+        "@failfish-studio/core": "workspace:*",
+      },
+    },
     "packages/module-3d": {
       "name": "@failfish-studio/module-3d",
       "version": "0.1.0",
@@ -124,6 +140,8 @@
         "@failfish-studio/engine": "workspace:*",
         "@failfish-studio/lib-2d-essentials": "workspace:*",
         "@failfish-studio/lib-math": "workspace:*",
+        "@failfish-studio/lib-physics": "workspace:*",
+        "@failfish-studio/lib-synth": "workspace:*",
         "@failfish-studio/module-3d": "workspace:*",
         "@failfish-studio/module-animation": "workspace:*",
         "@failfish-studio/module-shaders": "workspace:*",
@@ -174,6 +192,10 @@
     "@failfish-studio/lib-2d-essentials": ["@failfish-studio/lib-2d-essentials@workspace:packages/lib-2d-essentials"],
 
     "@failfish-studio/lib-math": ["@failfish-studio/lib-math@workspace:packages/lib-math"],
+
+    "@failfish-studio/lib-physics": ["@failfish-studio/lib-physics@workspace:packages/lib-physics"],
+
+    "@failfish-studio/lib-synth": ["@failfish-studio/lib-synth@workspace:packages/lib-synth"],
 
     "@failfish-studio/module-3d": ["@failfish-studio/module-3d@workspace:packages/module-3d"],
 

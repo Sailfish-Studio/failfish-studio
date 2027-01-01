@@ -5,6 +5,8 @@
  *   （缓存 AudioBuffer）。decodeAudioData 会接管 ArrayBuffer，内部先复制，不污染调用方数据。
  * - 音量 0..1，经 GainNode 控制，播放中可动态调节。
  * - beep(freq, ms)：正弦振荡 + 起音/释音包络，避免爆音。
+ * - playTone(freq, ms, type, volume)：可指定波形（正弦/方波/三角/锯齿）的振荡器音调，
+ *   供 lib-synth 的 'synth' 服务桥接（编辑器与导出播放器共用）。
  * - document.visibilitychange：页面隐藏自动 suspend、恢复可见时自动 resume
  *   （手动 suspend 过的不被自动恢复）；dispose 移除监听。
  * - 无 Web Audio 环境（SSR/测试）下全部方法静默降级为空操作。
@@ -171,6 +173,72 @@ export class AudioEngine {
       osc.start(t);
       osc.stop(t + dur + 0.02);
       state.gain = gain;
+      resolveDone();
+    }
+    return {
+      stop: voice.stop,
+      setVolume: (v: number): void => {
+        state.volume = clamp01(v);
+        if (state.gain !== null) state.gain.gain.value = state.volume;
+      },
+      done,
+    };
+  }
+
+  /**
+   * 播放合成音调：指定波形（正弦/方波/三角/锯齿）的振荡器 + 起音/释音包络防爆音。
+   * done 在自然结束或被停止后兑现；无 Web Audio 环境下立即兑现（等待类积木不悬挂）。
+   */
+  playTone(
+    freq = 440,
+    ms = 500,
+    type: 'sine' | 'square' | 'triangle' | 'sawtooth' = 'sine',
+    volume = 0.5,
+  ): AudioHandle {
+    const state = { gain: null as GainNode | null, stopped: false, volume: clamp01(volume) };
+    let voice: ActiveVoice = { stop: (): void => {} };
+    let resolveDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    const ctx = this.ensureContext();
+    if (ctx !== null) {
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      const dur = Math.max(0.02, ms / 1000);
+      const gain = ctx.createGain();
+      const t = ctx.currentTime;
+      const peak = Math.max(0.0001, state.volume);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+      gain.gain.setValueAtTime(peak, t + Math.max(0.011, dur - 0.03));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = Math.max(0, freq);
+      osc.connect(gain).connect(ctx.destination);
+      osc.onended = () => {
+        this.active.delete(voice);
+        resolveDone();
+      };
+      voice = {
+        stop: (): void => {
+          if (state.stopped) return;
+          state.stopped = true;
+          try {
+            osc.stop();
+          } catch {
+            // 已结束：忽略
+          }
+          this.active.delete(voice);
+          resolveDone();
+        },
+      };
+      this.active.add(voice);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+      state.gain = gain;
+    } else {
+      // 无音频环境（SSR/测试）：立即完成，等待 done 的调用方不悬挂
       resolveDone();
     }
     return {

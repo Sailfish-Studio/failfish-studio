@@ -2,9 +2,11 @@
  * 编辑器运行时单例：VirtualMachine + SceneRuntime + AudioEngine + InputTracker 的组装与生命周期。
  *
  * - hub 取编辑器 app 层单例（services/hub.ts；editor 包未导出 getHub，契约差异见报告）。
- * - 舞台服务：vm.services.set('stage'/'audio')，类库积木经 ctx.vm.services.get() 访问。
+ * - 舞台服务：vm.services.set('stage'/'audio'/'synth'/'physics')，类库积木经 ctx.vm.services.get() 访问。
  *   背景色 override 不写回工程文档——SceneRuntime 每帧读「派生文档」
  *   （把 override 合并进 entryScene.background），撤销历史与脏标记不受影响。
+ *   'synth'：AudioEngine.playTone 桥接 lib-synth 契约；'physics'：lib-physics 的
+ *   PhysicsService 挂到 scene.onFrame 每帧积分（照 module-animation 模式）。
  * - 输入桥：window 键盘（输入控件聚焦时忽略）→ vm.setKeyPressed；
  *   舞台指针 → 世界坐标 + vm.setPointerDown + hitTest 命中（记入 stage.lastHitTargetId）。
  * - start()：vm.loadDoc(最新文档) + greenFlag + scene.start（重启取最新）；
@@ -14,6 +16,8 @@
 import type { ProjectDoc } from '@failfish-studio/core';
 import { CloudClient, VirtualMachine, createEmptyProjectDoc, isSceneNode } from '@failfish-studio/core';
 import { AudioEngine, InputTracker, SceneRuntime } from '@failfish-studio/engine';
+import { PhysicsService } from '@failfish-studio/lib-physics';
+import type { SynthService } from '@failfish-studio/lib-synth';
 import { useProjectStore, useUiStore } from '@failfish-studio/editor';
 import { useEffect, useState } from 'react';
 import { debuggerService } from '../services/debugger-service';
@@ -117,6 +121,37 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
     volume: () => masterVolume,
   });
   vm.services.set('stage', stageService);
+
+  // 合成器服务：'synth' 契约 = lib-synth 的 SynthService（playTone/playNote →
+  // {stop, done} | null）。桥接 AudioEngine.playTone（波形振荡器）；playNote 的
+  // 拍长按节奏换算为毫秒后同样走 playTone。
+  const synth: SynthService = {
+    playTone: (freq, ms, opts) => {
+      const handle = audio.playTone(freq, ms, opts?.type ?? 'sine', opts?.volume ?? 0.5);
+      return { stop: (): void => handle.stop(), done: handle.done };
+    },
+    playNote: (freq, beats, tempoBpm, opts) => {
+      const ms = (Math.max(0, beats) * 60_000) / Math.min(1000, Math.max(1, tempoBpm));
+      const handle = audio.playTone(freq, ms, opts?.type ?? 'sine', opts?.volume ?? 0.5);
+      return { stop: (): void => handle.stop(), done: handle.done };
+    },
+  };
+  vm.services.set('synth', synth);
+
+  // 物理步进（照 module-animation 的挂接模式）：块只写 effects（phys:* 桥），
+  // PhysicsService 在帧回调里对全部目标逐帧积分；服务缺失侧（物理块）不依赖它存在。
+  const physics = new PhysicsService({
+    getStageSize: () => stageSizeOf(getDoc()),
+    getCostumeSize: (target) => stageService.getCostumeSize(target),
+  });
+  vm.services.set('physics', physics);
+  let physicsLast = performance.now();
+  const offPhysicsFrame = scene.onFrame(() => {
+    const now = performance.now();
+    const dtMs = Math.min(Math.max(now - physicsLast, 0), 250);
+    physicsLast = now;
+    physics.stepAll(dtMs, vm.targets());
+  });
 
   // 云变量：设置中配置了服务器与用户名、且工程存在云变量时连接
   // （默认 settings.cloudServerUrl = wss://clouddata.turbowarp.org，username 为空即不连接）。
@@ -230,6 +265,7 @@ export function initRuntime(getDoc: () => ProjectDoc | null, canvas: HTMLCanvasE
     dispose() {
       offModuleLoaded();
       animationDetach?.();
+      offPhysicsFrame();
       cloud?.close();
       offVarChanged();
       scene.dispose();

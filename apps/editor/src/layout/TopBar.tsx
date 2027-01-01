@@ -1,10 +1,12 @@
 /**
- * 编辑器顶栏：返回项目管理器、可编辑项目名（dirty *）、运行/停止、撤销/重做、
- * 保存、导出、菜单（新建/管理器/.ffpack/HTML/设置/关于）、移动模式切换。
+ * 编辑器顶栏（三段式 48px）：
+ * 左段 fish logo + 项目名（dirty 红点）、中段 撤销/重做/保存、
+ * 右段 运行/停止/菜单（新建/管理器/.ffpack/HTML/移动模式/设置/关于）。
+ * 移动模式：只留 logo + 运行/停止 + 菜单（撤销/重做/保存并入菜单）。
  */
 import { useEffect, useMemo, useState } from 'react';
 import { collectDocAssets, commandRegistry, historyStack, projectActions, useProjectStore, useUiStore } from '@failfish-studio/editor';
-import { Button, IconButton, Menu, Toolbar, ToolbarSeparator } from '@failfish-studio/ui';
+import { IconButton, Menu } from '@failfish-studio/ui';
 import { getRuntime, type RuntimeHandle } from '../runtime/editor-runtime';
 
 function errorMessage(err: unknown): string {
@@ -126,47 +128,76 @@ export function TopBar() {
   };
 
   const menuItems = [
+    // 移动模式顶栏不放撤销/重做/保存按钮，入口收进菜单（桌面在中段常驻）
+    ...(mobileMode
+      ? [
+          { id: 'project.undo', label: '撤销', disabled: !canUndo },
+          { id: 'project.redo', label: '重做', disabled: !canRedo },
+          { id: 'project.save', label: '保存' },
+        ]
+      : []),
     { id: 'project.new', label: '新建项目' },
     { id: 'project.openManager', label: '打开项目管理器' },
     { id: 'project.export', label: '导出 .ffpack' },
     ...(htmlExport !== null ? [{ id: 'app.exportHtml', label: '导出 HTML' }] : []),
+    {
+      id: 'ui.mobileMode',
+      label: '移动模式',
+      icon: mobileMode ? ('check' as const) : undefined,
+    },
     { id: 'app.openSettings', label: '设置' },
-    { id: 'app.about', label: '关于（AGPL 与 NOTICE）' },
+    { id: 'app.about', label: '关于 failfish Studio' },
   ];
 
   return (
     <header className="ff-topbar">
-      <Toolbar className="ff-topbar__toolbar" aria-label="编辑器主工具栏">
-        <IconButton
-          icon="grid"
-          label="返回项目管理器"
-          onClick={() => void commandRegistry.execute('project.openManager')}
-        />
-        <div className="ff-topbar__project">
-          <input
-            className="ff-topbar__name"
-            value={name}
-            aria-label="项目名称（回车或失焦后生效）"
-            spellCheck={false}
-            onChange={(e) => setName(e.currentTarget.value)}
-            onBlur={commitName}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              if (e.key === 'Escape') {
-                setName(doc?.name ?? '');
-                e.currentTarget.blur();
-              }
-            }}
+      <div className="ff-topbar__left">
+        <svg className="ff-topbar__logo" viewBox="0 0 128 128" aria-hidden="true">
+          <rect x="4" y="4" width="120" height="120" rx="28" fill="var(--ff-accent)" />
+          <path d="M30 64c14-20 34-24 50-14l14-12v52L80 78c-16 10-36 6-50-14z" fill="#fff" opacity="0.92" />
+          <circle cx="42" cy="58" r="4" fill="var(--ff-accent)" />
+        </svg>
+        {!mobileMode ? (
+          <div className="ff-topbar__project">
+            <input
+              className="ff-topbar__name"
+              value={name}
+              aria-label="项目名称（回车或失焦后生效）"
+              spellCheck={false}
+              onChange={(e) => setName(e.currentTarget.value)}
+              onBlur={commitName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  setName(doc?.name ?? '');
+                  e.currentTarget.blur();
+                }
+              }}
+            />
+            {dirty ? <span className="ff-topbar__dirty" title="有未保存的修改" aria-label="有未保存的修改" /> : null}
+          </div>
+        ) : null}
+      </div>
+
+      {!mobileMode ? (
+        <div className="ff-topbar__center" role="toolbar" aria-label="撤销、重做与保存">
+          <IconButton
+            icon="undo"
+            label="撤销"
+            disabled={!canUndo}
+            onClick={() => void commandRegistry.execute('project.undo')}
           />
-          {dirty ? (
-            <span className="ff-topbar__dirty" title="有未保存的修改" aria-label="有未保存的修改">
-              *
-            </span>
-          ) : null}
+          <IconButton
+            icon="redo"
+            label="重做"
+            disabled={!canRedo}
+            onClick={() => void commandRegistry.execute('project.redo')}
+          />
+          <IconButton icon="save" label="保存" onClick={() => void commandRegistry.execute('project.save')} />
         </div>
+      ) : null}
 
-        <ToolbarSeparator />
-
+      <div className="ff-topbar__right">
         <IconButton
           icon="play"
           label="运行项目"
@@ -181,46 +212,17 @@ export function TopBar() {
           disabled={runtime === null}
           onClick={() => void commandRegistry.execute('project.stop')}
         />
-
-        <ToolbarSeparator />
-
-        <IconButton
-          icon="undo"
-          label="撤销"
-          disabled={!canUndo}
-          onClick={() => void commandRegistry.execute('project.undo')}
-        />
-        <IconButton
-          icon="redo"
-          label="重做"
-          disabled={!canRedo}
-          onClick={() => void commandRegistry.execute('project.redo')}
-        />
-
-        <ToolbarSeparator />
-
-        <Button size="sm" onClick={() => void commandRegistry.execute('project.save')}>
-          保存
-        </Button>
-        <Button size="sm" onClick={() => void commandRegistry.execute('project.export')}>
-          导出
-        </Button>
-
-        <div className="ff-topbar__spacer" />
-
-        <Button
-          size="sm"
-          className="ff-topbar__mobile-toggle"
-          onClick={() => useUiStore.getState().setMobileMode(!mobileMode)}
-        >
-          {mobileMode ? '桌面模式' : '移动模式'}
-        </Button>
+        <span className="ff-topbar__sep" aria-hidden="true" />
         <Menu
           align="end"
-          trigger={<span className="ff-topbar__menu-label">菜单</span>}
+          trigger={<span className="ff-topbar__menu-label" aria-hidden="true">☰</span>}
           label="主菜单"
           items={menuItems}
           onSelect={(id) => {
+            if (id === 'ui.mobileMode') {
+              useUiStore.getState().setMobileMode(!mobileMode);
+              return;
+            }
             if (id === 'app.about') {
               useUiStore.getState().setDialog('app.about');
               return;
@@ -232,7 +234,7 @@ export function TopBar() {
             void commandRegistry.execute(id);
           }}
         />
-      </Toolbar>
+      </div>
     </header>
   );
 }

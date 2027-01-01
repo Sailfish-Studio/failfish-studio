@@ -7,7 +7,8 @@
  *
  * 职责（对齐 apps/player/src/main.ts 的启动序列）：
  *   解析资源包（parsePack → packToDoc，可读中文错误页）→ 注册表（引擎 + 核心积木 +
- *   内置类库）→ 声明的可选模块懒加载（失败隔离，继续 2D）→ VM + 音频/舞台服务 →
+ *   内置类库）→ 声明的可选模块懒加载（失败隔离，继续 2D）→ VM + 音频/舞台/合成器/
+ *   物理服务（'synth' 桥 AudioEngine.playTone；'physics' 帧循环逐目标积分）→
  *   全屏 letterbox 舞台 + 输入（键盘 → vm.setKeyPressed）→ SceneRuntime 启动 +
  *   绿旗自动启动 → 全屏按钮 / 错误边界（window.onerror 横幅，不白屏）。
  *
@@ -29,6 +30,9 @@ import {
 import { AudioEngine, InputTracker, SceneRuntime, registerEngine } from '@failfish-studio/engine';
 import { registerLibrary as register2dEssentialsLibrary } from '@failfish-studio/lib-2d-essentials';
 import { registerLibrary as registerMathLibrary } from '@failfish-studio/lib-math';
+import { PhysicsService, registerLibrary as registerPhysicsLibrary } from '@failfish-studio/lib-physics';
+import { registerLibrary as registerSynthLibrary } from '@failfish-studio/lib-synth';
+import type { SynthService } from '@failfish-studio/lib-synth';
 
 // ---------- 全局约定 ----------
 
@@ -187,6 +191,21 @@ function wrapAudio(engine: AudioEngine): PlayerAudioService {
   };
 }
 
+/** AudioEngine.playTone 桥接 lib-synth 的 SynthService 契约（编辑器侧同款实现） */
+function wrapSynth(engine: AudioEngine): SynthService {
+  return {
+    playTone: (freq, ms, opts) => {
+      const handle = engine.playTone(freq, ms, opts?.type ?? 'sine', opts?.volume ?? 0.5);
+      return { stop: (): void => handle.stop(), done: handle.done };
+    },
+    playNote: (freq, beats, tempoBpm, opts) => {
+      const ms = (Math.max(0, beats) * 60_000) / Math.min(1000, Math.max(1, tempoBpm));
+      const handle = engine.playTone(freq, ms, opts?.type ?? 'sine', opts?.volume ?? 0.5);
+      return { stop: (): void => handle.stop(), done: handle.done };
+    },
+  };
+}
+
 /**
  * 舞台服务：背景覆盖（backdrop override）。
  * v1 直接修改 doc 的内存副本（player 拥有该副本，SceneRuntime 的 getDoc 返回它）。
@@ -330,6 +349,8 @@ export async function bootRuntimePack(packJson: string, mount: HTMLElement): Pro
   hub.registerBuiltinLibrary(CORE_BLOCKS_MANIFEST, CORE_BLOCK_CLASSES);
   register2dEssentialsLibrary(hub);
   registerMathLibrary(hub);
+  registerPhysicsLibrary(hub);
+  registerSynthLibrary(hub);
 
   // 3) doc 声明的可选模块（module-3d 等）懒加载；失败继续 2D（引擎已有占位）
   await loadDeclaredModules(hub, doc);
@@ -340,6 +361,14 @@ export async function bootRuntimePack(packJson: string, mount: HTMLElement): Pro
   const audio = new AudioEngine();
   vm.services.set('audio', wrapAudio(audio));
   vm.services.set('stage', stageServiceFor(doc));
+  // 合成器：AudioEngine.playTone 桥接 lib-synth 契约（playTone / playNote）
+  vm.services.set('synth', wrapSynth(audio));
+  // 物理步进：块只写 effects（phys:* 桥），服务在帧回调里逐帧积分（照
+  // module-animation 的挂接模式；编辑器 editor-runtime 同款）
+  const physics = new PhysicsService({
+    getStageSize: () => ({ width: doc.settings.stageWidth, height: doc.settings.stageHeight }),
+  });
+  vm.services.set('physics', physics);
 
   // 5) 舞台 DOM：全屏 letterbox（保持宽高比，黑边）+ 全屏按钮 + 错误横幅
   const root = document.createElement('div');
@@ -402,7 +431,14 @@ export async function bootRuntimePack(packJson: string, mount: HTMLElement): Pro
   window.addEventListener('error', handleError);
   window.addEventListener('unhandledrejection', handleRejection);
 
-  // 10) 启动：帧循环 + 绿旗自动启动
+  // 10) 启动：帧循环（含物理逐帧积分）+ 绿旗自动启动
+  let physicsLast = performance.now();
+  const offPhysicsFrame = runtime.onFrame(() => {
+    const now = performance.now();
+    const dtMs = Math.min(Math.max(now - physicsLast, 0), 250);
+    physicsLast = now;
+    physics.stepAll(dtMs, vm.targets());
+  });
   runtime.start();
   vm.greenFlag();
 
@@ -412,6 +448,7 @@ export async function bootRuntimePack(packJson: string, mount: HTMLElement): Pro
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      offPhysicsFrame();
       window.removeEventListener('resize', fit);
       window.removeEventListener('error', handleError);
       window.removeEventListener('unhandledrejection', handleRejection);

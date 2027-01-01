@@ -17,7 +17,7 @@ failfish Studio 是一个自托管、静态部署、无后端、无账号系统�
 │ core          VM · 积木执行 · 工程模型 · 资源包 · 事件总线      │
 │               统一模块注册表 · 云变量客户端                     │
 └───────────────────────────────────────────────────────────┘
-   lib-2d-essentials / lib-math（类库，layer=library，只依赖 core）
+   lib-2d-essentials / lib-math / lib-physics / lib-synth（类库，layer=library，只依赖 core）
    module-3d / module-shaders / module-animation（可选模块，懒加载，失败隔离）
    packager（layer=packager；含运行时引导 runtime-boot，组装 engine + 内置类库，
    并按工程声明懒加载可选模块——HTML 导出与桌面/移动宿主共用同一运行时）
@@ -41,7 +41,7 @@ failfish Studio 是一个自托管、静态部署、无后端、无账号系统�
 | ui | core, editor |
 | library（类库） | core |
 | module（可选模块） | core, engine |
-| packager | core, engine, lib-2d-essentials, lib-math, module-3d, module-shaders, module-animation（导出运行时引导） |
+| packager | core, engine, lib-2d-essentials, lib-math, lib-physics, lib-synth, module-3d, module-shaders, module-animation（导出运行时引导） |
 | plugin-api | core, engine, editor |
 | app | 任意内部包（仅根入口） |
 | plugin | 仅 plugin-api |

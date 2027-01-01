@@ -1,52 +1,34 @@
 /**
  * 项目管理器（启动首屏）：
- * 顶栏（logo / 搜索 / 新建 / 导入 / 设置 / 安装到主屏幕）、最近项目、
- * 项目网格（缩略图 / 名称 / 类型徽标 / 更新时间 / 标签 / 卡片菜单：打开/重命名/移入回收站）、
- * 回收站页签（恢复 / 彻底删除）、示例区（内建示例 + public/samples 的 .ffpack）、空状态。
+ * 顶栏（logo / 搜索 / 新建 / 导入 / 回收站 / 设置）、最近项目、
+ * 统一项目网格（用户项目与示例工程混排，示例卡带「示例」徽标；
+ * 卡片菜单：打开/重命名/移入回收站）、回收站视图（恢复 / 彻底删除）、
+ * 底部 PWA 安装提示条。
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ProjectDoc, ProjectKind } from '@failfish-studio/core';
 import { packToDoc, parsePack } from '@failfish-studio/core';
-import {
-  collectDocAssets,
-  projectActions,
-  projectManager,
-  useUiStore,
-  type ProjectRecord,
-} from '@failfish-studio/editor';
-import { Badge, Button, EmptyState, Icon, Menu, SearchInput, Tabs, useStaggerEnter } from '@failfish-studio/ui';
+import { collectDocAssets, projectActions, projectManager, useUiStore, type ProjectRecord } from '@failfish-studio/editor';
+import { Badge, Button, cx, EmptyState, Icon, IconButton, Menu, SearchInput, useStaggerEnter } from '@failfish-studio/ui';
 import { getInstallPrompt, isIos, isStandalone, onInstallAvailabilityChange, promptInstall } from '../../mobile/pwa-install';
 import { NewProjectDialog, RenameDialog } from './dialogs';
 import { SAMPLE_PROJECT_DESCRIPTION, SAMPLE_PROJECT_TITLE, buildSampleProject } from './sample-project';
 
-type ScreenTab = 'projects' | 'trash';
-
-interface SampleFileMeta {
-  file: string;
-  name: string;
-  kind: ProjectKind;
-  description: string;
-}
+interface SampleFileMeta { file: string; name: string; kind: ProjectKind; description: string }
+/** 统一网格中的示例条目（内建示例 + public/samples 的 .ffpack） */
+interface SampleEntry { key: string; title: string; description: string; open(): void }
 
 const KIND_LABEL: Record<ProjectKind, string> = { '2d': '2D', '3d': '3D', blank: '空' };
 const KIND_COLOR: Record<ProjectKind, string> = { '2d': 'var(--ff-accent)', '3d': 'var(--ff-success)', blank: 'var(--ff-block-neutral)' };
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function toast(text: string, kind: 'info' | 'success' | 'error' | 'warn'): void {
-  useUiStore.getState().pushToast(text, kind);
-}
+function errorMessage(err: unknown): string { return err instanceof Error ? err.message : String(err); }
+function toast(text: string, kind: 'info' | 'success' | 'error' | 'warn'): void { useUiStore.getState().pushToast(text, kind); }
 
 function formatDate(ts: number): string {
   if (ts <= 0) return '—';
   const d = new Date(ts);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) {
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
+  const sameDay = d.toDateString() === new Date().toDateString();
+  if (sameDay) return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
@@ -63,9 +45,7 @@ function ProjectThumb({ record }: { record: ProjectRecord }) {
     setUrl(blobUrl);
     return () => URL.revokeObjectURL(blobUrl);
   }, [record.thumbBlob, record.updatedAt]);
-  if (url !== null) {
-    return <img className="ff-pm-thumb" src={url} alt="" loading="lazy" />;
-  }
+  if (url !== null) return <img className="ff-pm-thumb" src={url} alt="" loading="lazy" />;
   return (
     <div className="ff-pm-thumb ff-pm-thumb--empty" style={{ background: KIND_COLOR[record.kind] }} aria-hidden="true">
       <Icon name={record.kind === '3d' ? 'cube' : record.kind === '2d' ? 'layers' : 'grid'} size={30} />
@@ -75,13 +55,7 @@ function ProjectThumb({ record }: { record: ProjectRecord }) {
 
 // ---------- 项目卡 ----------
 
-interface ProjectCardProps {
-  record: ProjectRecord;
-  index: number;
-  onOpen(): void;
-  onRename(): void;
-  onTrash(): void;
-}
+interface ProjectCardProps { record: ProjectRecord; index: number; onOpen(): void; onRename(): void; onTrash(): void }
 
 function ProjectCard({ record, index, onOpen, onRename, onTrash }: ProjectCardProps) {
   const stagger = useStaggerEnter(index, [record.id, record.updatedAt]);
@@ -90,17 +64,11 @@ function ProjectCard({ record, index, onOpen, onRename, onTrash }: ProjectCardPr
       <button type="button" className="ff-pm-card__open" onClick={onOpen} title={`打开「${record.name}」`}>
         <ProjectThumb record={record} />
         <div className="ff-pm-card__meta">
-          <span className="ff-pm-card__name" title={record.name}>
-            {record.name}
-          </span>
+          <span className="ff-pm-card__name" title={record.name}>{record.name}</span>
           <div className="ff-pm-card__tags">
             <Badge variant="accent">{KIND_LABEL[record.kind]}</Badge>
-            <time className="ff-pm-card__time" dateTime={new Date(record.updatedAt).toISOString()}>
-              {formatDate(record.updatedAt)}
-            </time>
-            {record.tags.map((tag) => (
-              <Badge key={tag}>{tag}</Badge>
-            ))}
+            <time className="ff-pm-card__time" dateTime={new Date(record.updatedAt).toISOString()}>{formatDate(record.updatedAt)}</time>
+            {record.tags.map((tag) => (<Badge key={tag}>{tag}</Badge>))}
           </div>
         </div>
       </button>
@@ -124,6 +92,24 @@ function ProjectCard({ record, index, onOpen, onRename, onTrash }: ProjectCardPr
   );
 }
 
+// ---------- 示例卡（与项目卡同网格混排） ----------
+
+function SampleCard({ title, description, index, onOpen }: { title: string; description: string; index: number; onOpen(): void }) {
+  const stagger = useStaggerEnter(index, [title]);
+  return (
+    <div className="ff-pm-card ff-pm-card--sample" ref={stagger.ref} style={stagger.style}>
+      <button type="button" className="ff-pm-card__open" onClick={onOpen} title={`打开示例「${title}」`}>
+        <span className="ff-pm-thumb ff-pm-thumb--sample" aria-hidden="true"><Icon name="play" size={26} /></span>
+        <div className="ff-pm-card__meta">
+          <span className="ff-pm-card__name" title={title}>{title}</span>
+          <div className="ff-pm-card__tags"><Badge variant="warning">示例</Badge></div>
+          <span className="ff-pm-card__desc">{description}</span>
+        </div>
+      </button>
+    </div>
+  );
+}
+
 // ---------- 回收站行 ----------
 
 function TrashRow({ record, index, onRestore, onDelete }: { record: ProjectRecord; index: number; onRestore(): void; onDelete(): void }) {
@@ -132,21 +118,15 @@ function TrashRow({ record, index, onRestore, onDelete }: { record: ProjectRecor
     <div className="ff-pm-trash-row" ref={stagger.ref} style={stagger.style}>
       <ProjectThumb record={record} />
       <div className="ff-pm-trash-row__meta">
-        <span className="ff-pm-card__name" title={record.name}>
-          {record.name}
-        </span>
+        <span className="ff-pm-card__name" title={record.name}>{record.name}</span>
         <div className="ff-pm-card__tags">
           <Badge variant="accent">{KIND_LABEL[record.kind]}</Badge>
           <time className="ff-pm-card__time">移入于 {formatDate(record.updatedAt)}</time>
         </div>
       </div>
       <div className="ff-pm-trash-row__actions">
-        <Button size="sm" onClick={onRestore}>
-          恢复
-        </Button>
-        <Button size="sm" variant="danger" onClick={onDelete}>
-          彻底删除
-        </Button>
+        <Button size="sm" onClick={onRestore}>恢复</Button>
+        <Button size="sm" variant="danger" onClick={onDelete}>彻底删除</Button>
       </div>
     </div>
   );
@@ -165,25 +145,10 @@ function RecentChip({ record, index, onOpen }: { record: ProjectRecord; index: n
   );
 }
 
-// ---------- 示例卡 ----------
-
-function SampleCard({ title, description, index, onOpen }: { title: string; description: string; index: number; onOpen(): void }) {
-  const stagger = useStaggerEnter(index, [title]);
-  return (
-    <button type="button" className="ff-pm-sample" ref={stagger.ref} style={stagger.style} onClick={onOpen}>
-      <span className="ff-pm-sample__icon" aria-hidden="true">
-        <Icon name="play" size={18} />
-      </span>
-      <span className="ff-pm-card__name">{title}</span>
-      <span className="ff-pm-sample__desc">{description}</span>
-    </button>
-  );
-}
-
 // ---------- 主屏 ----------
 
 export function ProjectManagerScreen() {
-  const [tab, setTab] = useState<ScreenTab>('projects');
+  const [trashMode, setTrashMode] = useState(false);
   const [query, setQuery] = useState('');
   const [records, setRecords] = useState<ProjectRecord[]>([]);
   const [recents, setRecents] = useState<ProjectRecord[]>([]);
@@ -212,8 +177,8 @@ export function ProjectManagerScreen() {
       try {
         const all = query.trim().length > 0 ? await projectManager.search(query) : await projectManager.listAll();
         if (cancelled) return;
-        // search() 已排除回收站；listAll() 含全部，此处按页签过滤
-        setRecords(tab === 'trash' ? all.filter((r) => r.trashed) : all.filter((r) => !r.trashed));
+        // search() 已排除回收站；listAll() 含全部，此处按视图过滤
+        setRecords(trashMode ? all.filter((r) => r.trashed) : all.filter((r) => !r.trashed));
         setRecents(projectManager.recents());
       } catch (err) {
         if (!cancelled) toast(`读取项目列表失败：${errorMessage(err)}`, 'error');
@@ -221,10 +186,8 @@ export function ProjectManagerScreen() {
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, query, tick]);
+    return () => { cancelled = true; };
+  }, [trashMode, query, tick]);
 
   // public/samples 下的 .ffpack 清单（同源静态资源；无清单或无文件时静默为空）
   useEffect(() => {
@@ -241,40 +204,30 @@ export function ProjectManagerScreen() {
           const m = item as Record<string, unknown>;
           if (typeof m.file !== 'string' || typeof m.name !== 'string') continue;
           if (m.kind !== '2d' && m.kind !== '3d' && m.kind !== 'blank') continue;
-          out.push({
-            file: m.file,
-            name: m.name,
-            kind: m.kind,
-            description: typeof m.description === 'string' ? m.description : '',
-          });
+          out.push({ file: m.file, name: m.name, kind: m.kind, description: typeof m.description === 'string' ? m.description : '' });
         }
         if (!cancelled) setSampleFiles(out);
       } catch {
         // 无示例包：忽略
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, []);
 
-  const openRecord = useCallback(
-    (id: string): void => {
-      void (async () => {
-        try {
-          const payload = await projectManager.open(id);
-          if (!payload) {
-            toast('项目无法打开（数据缺失或已损坏）', 'error');
-            return;
-          }
-          projectActions.openProject(payload.doc);
-        } catch (err) {
-          toast(`打开项目失败：${errorMessage(err)}`, 'error');
+  const openRecord = useCallback((id: string): void => {
+    void (async () => {
+      try {
+        const payload = await projectManager.open(id);
+        if (!payload) {
+          toast('项目无法打开（数据缺失或已损坏）', 'error');
+          return;
         }
-      })();
-    },
-    [],
-  );
+        projectActions.openProject(payload.doc);
+      } catch (err) {
+        toast(`打开项目失败：${errorMessage(err)}`, 'error');
+      }
+    })();
+  }, []);
 
   const createProject = (kind: ProjectKind, name: string): void => {
     setNewOpen(false);
@@ -313,14 +266,11 @@ export function ProjectManagerScreen() {
       try {
         const text = await file.text();
         const parsed = parsePack(text);
-        if (!parsed.pack) {
-          toast(`导入失败：${parsed.issues.join('；') || '包结构无效'}`, 'error');
-          return;
-        }
-        const toDoc = packToDoc(parsed.pack);
-        const doc: ProjectDoc | undefined = toDoc.doc;
+        const toDoc = parsed.pack ? packToDoc(parsed.pack) : null;
+        const doc: ProjectDoc | undefined = toDoc?.doc;
         if (!doc) {
-          toast(`导入失败：${toDoc.issues.join('；') || '包结构无效'}`, 'error');
+          const issues = parsed.pack ? toDoc?.issues : parsed.issues;
+          toast(`导入失败：${(issues ?? []).join('；') || '包结构无效'}`, 'error');
           return;
         }
         await projectManager.save(doc, collectDocAssets(doc));
@@ -386,10 +336,6 @@ export function ProjectManagerScreen() {
       .catch((err: unknown) => toast(`删除失败：${errorMessage(err)}`, 'error'));
   };
 
-  const openBuiltInSample = (): void => {
-    projectActions.openProject(buildSampleProject());
-  };
-
   const openSampleFile = (sample: SampleFileMeta): void => {
     void (async () => {
       try {
@@ -398,16 +344,24 @@ export function ProjectManagerScreen() {
           toast(`读取示例包失败：HTTP ${res.status}`, 'error');
           return;
         }
-        const text = await res.text();
-        importFile(new File([text], sample.file, { type: 'application/json' }));
+        importFile(new File([await res.text()], sample.file, { type: 'application/json' }));
       } catch (err) {
         toast(`打开示例失败：${errorMessage(err)}`, 'error');
       }
     })();
   };
 
+  // 统一网格的示例清单：内建示例 + 文件示例，按搜索词过滤（用户项目由 projectManager.search 负责）
+  const q = query.trim().toLowerCase();
+  const samples: SampleEntry[] = [
+    { key: '__builtin', title: SAMPLE_PROJECT_TITLE, description: SAMPLE_PROJECT_DESCRIPTION, open: () => projectActions.openProject(buildSampleProject()) },
+    ...sampleFiles.map((s) => ({ key: s.file, title: s.name, description: s.description, open: () => openSampleFile(s) })),
+  ].filter((s) => q.length === 0 || s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+
   const showInstallButton = installAvailable && !isStandalone();
   const showIosHint = isIos() && !isStandalone();
+  const gridEmpty = records.length === 0 && samples.length === 0;
+  const searching = query.trim().length > 0;
 
   return (
     <div className="ff-pm">
@@ -420,11 +374,6 @@ export function ProjectManagerScreen() {
           </svg>
           <h1 className="ff-pm__title">failfish Studio</h1>
         </div>
-        {showInstallButton ? (
-          <Button size="sm" variant="primary" onClick={() => void promptInstall()}>
-            安装到主屏幕
-          </Button>
-        ) : null}
         <SearchInput
           className="ff-pm__search"
           value={query}
@@ -437,13 +386,14 @@ export function ProjectManagerScreen() {
             {creating ? '创建中…' : '新建'}
           </Button>
           <Button onClick={() => importInputRef.current?.click()}>导入</Button>
-          <Button
-            onClick={() => setDialog('app.settings')}
-            aria-label="打开设置"
-            title="设置"
-          >
-            设置
-          </Button>
+          <IconButton
+            icon="trash"
+            label="回收站"
+            aria-pressed={trashMode}
+            className={cx('ff-pm__trash-toggle', trashMode && 'ff-pm__trash-toggle--on')}
+            onClick={() => setTrashMode((v) => !v)}
+          />
+          <IconButton icon="gear" label="设置" onClick={() => setDialog('app.settings')} />
           <input
             ref={importInputRef}
             type="file"
@@ -458,96 +408,8 @@ export function ProjectManagerScreen() {
         </div>
       </header>
 
-      {showIosHint ? (
-        <p className="ff-pm__ios-hint">
-          在 iPhone / iPad 上安装：用 Safari 打开本页 → 分享 → 「添加到主屏幕」。
-        </p>
-      ) : null}
-
-      <div className="ff-pm__tabs">
-        <Tabs
-          tabs={[
-            { id: 'projects', label: `项目${records.length > 0 && tab === 'projects' ? `（${records.length}）` : ''}` },
-            { id: 'trash', label: '回收站' },
-          ]}
-          activeId={tab}
-          onChange={(id) => setTab(id === 'trash' ? 'trash' : 'projects')}
-        />
-      </div>
-
-      {tab === 'projects' ? (
-        <main className="ff-pm__main">
-          {recents.length > 0 ? (
-            <section className="ff-pm__section" aria-label="最近项目">
-              <h2 className="ff-pm__section-title">最近打开</h2>
-              <div className="ff-pm__recents">
-                {recents.map((r, i) => (
-                  <RecentChip key={`${r.id}-${r.updatedAt}`} record={r} index={i} onOpen={() => openRecord(r.id)} />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          <section className="ff-pm__section" aria-label="示例工程">
-            <h2 className="ff-pm__section-title">示例工程</h2>
-            <div className="ff-pm__samples">
-              <SampleCard
-                title={SAMPLE_PROJECT_TITLE}
-                description={SAMPLE_PROJECT_DESCRIPTION}
-                index={0}
-                onOpen={openBuiltInSample}
-              />
-              {sampleFiles.map((s, i) => (
-                <SampleCard
-                  key={s.file}
-                  title={s.name}
-                  description={s.description}
-                  index={i + 1}
-                  onOpen={() => openSampleFile(s)}
-                />
-              ))}
-            </div>
-          </section>
-
-          <section className="ff-pm__section" aria-label="全部项目">
-            <h2 className="ff-pm__section-title">{query.trim().length > 0 ? `搜索「${query.trim()}」` : '全部项目'}</h2>
-            {loading ? (
-              <p className="ff-pm__loading">正在读取项目…</p>
-            ) : records.length === 0 ? (
-              <EmptyState
-                icon="grid"
-                title={query.trim().length > 0 ? '没有匹配的项目' : '还没有项目'}
-                description={
-                  query.trim().length > 0
-                    ? '换个关键词，或清空搜索查看全部项目。'
-                    : '从一个模板开始，或导入 .ffpack 工程包。'
-                }
-                action={
-                  query.trim().length === 0 ? (
-                    <Button variant="primary" onClick={() => setNewOpen(true)}>
-                      新建项目
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="ff-pm__grid">
-                {records.map((r, i) => (
-                  <ProjectCard
-                    key={r.id}
-                    record={r}
-                    index={i}
-                    onOpen={() => openRecord(r.id)}
-                    onRename={() => setRenameTarget(r)}
-                    onTrash={() => trashRecord(r)}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        </main>
-      ) : (
-        <main className="ff-pm__main">
+      <main className="ff-pm__main">
+        {trashMode ? (
           <section className="ff-pm__section" aria-label="回收站">
             <h2 className="ff-pm__section-title">回收站</h2>
             {loading ? (
@@ -557,19 +419,68 @@ export function ProjectManagerScreen() {
             ) : (
               <div className="ff-pm__trash">
                 {records.map((r, i) => (
-                  <TrashRow
-                    key={r.id}
-                    record={r}
-                    index={i}
-                    onRestore={() => restoreRecord(r)}
-                    onDelete={() => deleteForever(r)}
-                  />
+                  <TrashRow key={r.id} record={r} index={i} onRestore={() => restoreRecord(r)} onDelete={() => deleteForever(r)} />
                 ))}
               </div>
             )}
           </section>
-        </main>
-      )}
+        ) : (
+          <>
+            {recents.length > 0 ? (
+              <section className="ff-pm__section" aria-label="最近项目">
+                <h2 className="ff-pm__section-title">最近打开</h2>
+                <div className="ff-pm__recents">
+                  {recents.map((r, i) => (
+                    <RecentChip key={`${r.id}-${r.updatedAt}`} record={r} index={i} onOpen={() => openRecord(r.id)} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <section className="ff-pm__section" aria-label="项目">
+              {loading && gridEmpty ? (
+                <p className="ff-pm__loading">正在读取项目…</p>
+              ) : gridEmpty ? (
+                <EmptyState
+                  icon="grid"
+                  title={searching ? '没有匹配的项目' : '还没有项目'}
+                  description={searching ? '换个关键词，或清空搜索查看全部项目。' : '从一个模板开始，或导入 .ffpack 工程包。'}
+                  action={searching ? undefined : <Button variant="primary" onClick={() => setNewOpen(true)}>新建项目</Button>}
+                />
+              ) : (
+                <div className="ff-pm__grid">
+                  {samples.map((s, i) => (
+                    <SampleCard key={s.key} title={s.title} description={s.description} index={i} onOpen={s.open} />
+                  ))}
+                  {records.map((r, i) => (
+                    <ProjectCard
+                      key={r.id}
+                      record={r}
+                      index={samples.length + i}
+                      onOpen={() => openRecord(r.id)}
+                      onRename={() => setRenameTarget(r)}
+                      onTrash={() => trashRecord(r)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {showInstallButton || showIosHint ? (
+        <footer className="ff-pm__installbar">
+          <p className="ff-pm__installbar-text">
+            {showInstallButton
+              ? '把 failfish Studio 安装到主屏幕，离线也能继续创作。'
+              : '在 iPhone / iPad 上安装：用 Safari 打开本页 → 分享 → 「添加到主屏幕」。'}
+          </p>
+          {showInstallButton ? (
+            <Button size="sm" variant="primary" onClick={() => void promptInstall()}>安装到主屏幕</Button>
+          ) : null}
+        </footer>
+      ) : null}
 
       <NewProjectDialog open={newOpen} onClose={() => setNewOpen(false)} onConfirm={createProject} />
       <RenameDialog

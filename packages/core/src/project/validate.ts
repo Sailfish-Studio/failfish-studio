@@ -1,7 +1,7 @@
 /**
  * 工程文档结构校验：id 唯一性、父子引用与环、脚本块引用（存在性 + 无环）、
- * activeCameras 指向 camera 节点、assets/shaders/materials 交叉引用、
- * 云变量名 ☁ 前缀、formatVersion、变量/列表名非空。
+ * activeCameras 指向 camera 节点、摄像机边界交叉（可选字段，缺省容忍）、
+ * assets/shaders/materials 交叉引用、云变量名 ☁ 前缀、formatVersion、变量/列表名非空。
  * 返回稳定 code 的问题列表（不抛出）。
  */
 import { isCameraNode, isSceneNode, type Block, type ProjectDoc, type Script } from './model';
@@ -132,6 +132,26 @@ export function validateProject(doc: ProjectDoc): ValidationIssue[] {
         'camera.follow-missing',
         `nodes.${node.id}.props.followTarget`,
         `摄像机跟随目标不存在: ${node.props.followTarget}`,
+      );
+    }
+  }
+  // 摄像机边界：可选字段（null / undefined / 单边缺省都合法），仅两侧都给出时校验交叉
+  for (const node of Object.values(nodes)) {
+    if (!isCameraNode(node)) continue;
+    const bounds = node.props.bounds;
+    if (bounds === null || bounds === undefined) continue;
+    if (bounds.minX !== undefined && bounds.maxX !== undefined && bounds.minX > bounds.maxX) {
+      push(
+        'camera.bounds-invalid',
+        `nodes.${node.id}.props.bounds`,
+        `摄像机边界交叉：minX（${bounds.minX}）不能大于 maxX（${bounds.maxX}）`,
+      );
+    }
+    if (bounds.minY !== undefined && bounds.maxY !== undefined && bounds.minY > bounds.maxY) {
+      push(
+        'camera.bounds-invalid',
+        `nodes.${node.id}.props.bounds`,
+        `摄像机边界交叉：minY（${bounds.minY}）不能大于 maxY（${bounds.maxY}）`,
       );
     }
   }

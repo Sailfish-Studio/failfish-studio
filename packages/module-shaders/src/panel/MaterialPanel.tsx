@@ -140,14 +140,14 @@ export function MaterialPanel(): ReactNode {
         </Button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '170px 1fr 150px', gap: 12, minHeight: 300 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '170px minmax(0, 1fr) 150px', gap: 12, minHeight: 300 }}>
         {/* 左：材质列表 */}
         <section>
           <h4 style={titleStyle}>材质（{materials.length}）</h4>
           {materials.length === 0 ? (
             <span style={{ fontSize: 12, opacity: 0.7 }}>暂无材质</span>
           ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
               {materials.map((m) => (
                 <li
                   key={m.id}
@@ -293,7 +293,7 @@ export function MaterialPanel(): ReactNode {
               {variantsOf(material).length === 0 ? (
                 <span style={{ fontSize: 12, opacity: 0.7 }}>暂无变体（保存 = 当前 uniform 覆盖集命名）</span>
               ) : (
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
                   {variantsOf(material).map((v) => (
                     <li key={v.name} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                       <Badge variant="neutral">{v.name}</Badge>

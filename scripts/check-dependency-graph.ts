@@ -22,6 +22,8 @@ const LAYER_ALLOWS: Record<string, string[]> = {
     '@failfish-studio/engine',
     '@failfish-studio/lib-2d-essentials',
     '@failfish-studio/lib-math',
+    '@failfish-studio/lib-physics',
+    '@failfish-studio/lib-synth',
     '@failfish-studio/module-3d',
     '@failfish-studio/module-shaders',
     '@failfish-studio/module-animation',

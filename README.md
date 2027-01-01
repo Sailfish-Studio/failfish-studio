@@ -31,7 +31,7 @@ bun scripts/perf-budget.ts  # 产物体积预算
 | engine | `@failfish-studio/engine` | 渲染、摄像机、音频、输入、场景运行时、WASM 桥 |
 | editor | `@failfish-studio/editor` | 状态、命令、历史栈、项目管理、模块来源加载、运行时组装、MCP |
 | ui | `@failfish-studio/ui` | 设计系统、动效原语、组件库、积木视觉、虚拟化 |
-| 类库 | `lib-2d-essentials` `lib-math` | 积木类类库（可装卸） |
+| 类库 | `lib-2d-essentials` `lib-math` `lib-physics` `lib-synth` | 积木类类库（可装卸） |
 | 可选模块 | `module-3d` `module-shaders` `module-animation` | 3D、材质/着色器、骨骼动画（懒加载，失败隔离） |
 | packager | `@failfish-studio/packager` | 资源包构建、HTML/桌面/移动端导出 |
 | plugin-api | `@failfish-studio/plugin-api` | 插件作者唯一公开入口 |
